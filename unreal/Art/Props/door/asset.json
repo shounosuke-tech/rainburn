@@ -1,0 +1,35 @@
+{
+	"materials": {
+		"Leaf": {
+			"color": "#2C4A4A",
+			"metallic": 0.5,
+			"roughness": 0.5,
+			"wear": 0.8,
+			"grime": 0.9,
+			"bump": 1.2
+		},
+		"Frame": {
+			"color": "#1C1A24",
+			"metallic": 0.4,
+			"roughness": 0.5,
+			"wear": 0.6,
+			"grime": 0.4,
+			"bump": 1.0
+		},
+		"Steel": {
+			"color": "#4B4A58",
+			"metallic": 0.8,
+			"roughness": 0.45,
+			"wear": 0.6,
+			"grime": 0.6,
+			"bump": 1.0
+		},
+		"Neon": {
+			"color": "#F2C14E",
+			"glow": 10
+		}
+	},
+	"sockets": {
+		"Light": [45, 0, 222]
+	}
+}

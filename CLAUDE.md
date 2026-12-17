@@ -1,9 +1,37 @@
 # プロジェクト概要
 
-懐かしいドット絵の見た目をしたFPS。1人用モードと、オンライン対戦モード (最大8人、ボットあり) がある。今は対戦モードを優先している。Steamでの有料販売を目指す。
+近未来の裏街で撃ち合うFPS。1人用モードと、オンライン対戦モード (最大8人、ボットあり) がある。今は対戦モードを優先している。Steamでの有料販売を目指す。
 ゲームの仕様は `docs/GDD.md` にある。実装前に関係する章を読むこと。
 
-# 技術構成
+2026-12-16 から、Godot 版を Unreal 版へ移している。計画と決定は `docs/UNREAL_MIGRATION.md`。
+
+- Unreal 版 (`unreal/`): これから作る物。断りがなければ、作業はこちらに行う
+- Godot 版 (それ以外のフォルダ): 動く見本。ゲームのコードと `.tres` を変えない
+
+# Unreal 版
+
+- エンジン: Unreal Engine 5.9、C++。対象は Windows PC、キーボードとマウス、60fps
+- ロジックは `unreal/Source/RiotCore` (Unreal に依存しない)、つなぎは `unreal/Source/Riot`、数値は `unreal/Content/Data/*.json`
+- 命令は `powershell -File unreal/tools/dev.ps1 <命令>`。ロジックか数値を変えるたびに `core` (約4秒)、完了報告の前に `check`
+- 題名画面から遊ぶのは `start`、ほかの PC に渡す形は `package`
+- 環境がなければ `doctor` と `docs/UNREAL_SETUP.md`
+
+作業に合うスキルを読んでから始める:
+
+| 作業 | スキル |
+|---|---|
+| 実装、修正、テストの回し方 (必ず) | riot-dev-loop |
+| Godot 版の機能を移す | riot-port-feature |
+| 移動、視点、反動 | riot-movement |
+| 武器、キャラクター、技、ボット | riot-combat |
+| 通信 | riot-netcode |
+| 見た目の方向、配色、権利 | riot-visual |
+| 素材を1つ作る、直す (銃の形、小物、音) | riot-asset |
+| エディタ、MCP、ビルドの失敗 | riot-unreal-editor |
+
+作業で分かった落とし穴は、合うスキルに短く足す。コードを読めば分かることは書かない。
+
+# Godot 版の技術構成
 
 - エンジン: Godot 4 の安定版（標準版。.NET版は使わない）
 - 言語: GDScript。変数、引数、戻り値に型を付ける
@@ -14,7 +42,7 @@
 - 素材やクラスを追加した後の取り込み: `GODOT --headless --path . --import`
 - テスト: `GODOT --headless --path . --fixed-fps 144 -s tests/run_tests.gd`（失敗があれば終了コード1）
 
-# 設計方針
+# 設計方針 (両方に共通。`.tres` は Unreal 版では JSON)
 
 - 調整用の数値（速度、ダメージ、反動など）は Resource（`.tres`）に集約し、コードに直接書かない。人がエディタで触って調整するため
 - `.tres` の数値は基本値として扱い、プレイ中に書き換えない。将来、スキルの効果を基本値に重ねて計算するため
@@ -23,7 +51,7 @@
 - キー入力は Input Map のアクション名で参照する。後でキー設定画面を作るため
 - 画面に出す文章は翻訳キーで管理する。後で多言語に対応するため
 
-# 見た目の規則
+# Godot 版の見た目の規則 (Unreal 版はスキル riot-visual)
 
 - 内部解像度は 320x180。整数倍で拡大し、にじませない
 - テクスチャの補間は Nearest。アンチエイリアスは使わない

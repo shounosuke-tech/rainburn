@@ -1,0 +1,15 @@
+{
+	"punch_sound": "punch",
+	"kick_sound": "kick",
+	"draw_time": 0.2,
+	"punch_damage": 40,
+	"punch_range": 1.6,
+	"punch_interval": 0.45,
+	"kick_damage": 70,
+	"kick_range": 1.8,
+	"kick_interval": 0.8,
+	"kick_push": 7.0,
+	"kick_lift": 2.5,
+	"jab_distance": 10.0,
+	"buffer_time": 0.12
+}

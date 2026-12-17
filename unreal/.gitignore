@@ -1,0 +1,9 @@
+# Unreal の自動生成ファイル
+/Binaries/
+/Build/
+/DerivedDataCache/
+/Intermediate/
+/Saved/
+/.vs/
+*.sln
+*.slnx

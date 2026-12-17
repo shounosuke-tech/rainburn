@@ -1,0 +1,10 @@
+{
+	"materials": {
+		"Steel": {"color": "#B4B2C0", "metallic": 0.85, "roughness": 0.36, "wear": 0.5, "grime": 0.2, "bump": 0.4},
+		"Edge": {"color": "#3FD0D8", "glow": 4.0},
+		"Dark": {"color": "#1A1922", "roughness": 0.5, "wear": 0.6, "wear_color": "#6E6A7A", "wear_metal": 0.0, "grime": 0.3},
+		"Metal": {"color": "#8A8894", "metallic": 0.85, "roughness": 0.42, "wear": 0.6, "grime": 0.4},
+		"Wrap": {"color": "#C8921E", "roughness": 0.75, "bump": 1.0},
+		"Light": {"color": "#E8AC20", "glow": 7.0}
+	}
+}

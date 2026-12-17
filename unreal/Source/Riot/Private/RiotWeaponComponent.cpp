@@ -1,0 +1,721 @@
+#include "RiotWeaponComponent.h"
+#include "Components/AudioComponent.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "GameFramework/Controller.h"
+#include "RiotBodyComponent.h"
+#include "RiotBotController.h"
+#include "RiotCharacter.h"
+#include "Net/UnrealNetwork.h"
+#include "RiotDataSubsystem.h"
+#include "RiotDeployable.h"
+#include "RiotEffects.h"
+#include "RiotGameMode.h"
+#include "RiotMovementComponent.h"
+#include "RiotUnits.h"
+#include "RiotUser.h"
+#include "RiotWorld.h"
+
+namespace
+{
+constexpr double MarkTime = 0.15;
+constexpr double HurtTime = 1.0;
+constexpr double KickRecovery = 0.06;
+constexpr double FlashTime = 0.05;
+constexpr double SwingTime = 0.25;
+// 光の筋の始まりを、目から前、右、下へずらす量 (m)
+constexpr double MuzzleAhead = 0.45;
+constexpr double MuzzleSide = 0.12;
+constexpr double MuzzleDrop = 0.12;
+// リロードのうち、弾倉を抜く音と入れる音を鳴らす進み具合
+constexpr double MagOutAt = 0.15;
+constexpr double MagInAt = 0.55;
+// 他の人の刃の銃の、撃った知らせの間隔に足す余裕 (秒)
+constexpr double RemoteSpinSlack = 0.05;
+// 刃の速さがこれ以下なら、回る音を鳴らさない
+constexpr double SpinSilent = 0.01;
+// 当たりの番号がこれ以上なら、人ではなく技で置いた物
+constexpr int32 FirstDeployable = 1000;
+constexpr double ChargeSteps = 65535.0;
+
+const FLinearColor WallColor(0.9f, 0.87f, 0.75f);
+const FLinearColor HitColor(0.9f, 0.53f, 0.08f);
+const FLinearColor WeakColor(0.8f, 0.05f, 0.05f);
+
+const riot::GameData& Data() { return GEngine->GetEngineSubsystem<URiotDataSubsystem>()->Get(); }
+} // namespace
+
+URiotWeaponComponent::URiotWeaponComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	SetIsReplicatedByDefault(true);
+}
+
+riot::Combat& URiotWeaponComponent::GetCombat()
+{
+	// 数値を読むのはエンジンの起動後なので、初めて使うときに作る。
+	if (!Combat)
+	{
+		Combat.Emplace(Data());
+	}
+	return *Combat;
+}
+
+ARiotCharacter* URiotWeaponComponent::GetCharacter() const { return CastChecked<ARiotCharacter>(GetOwner()); }
+bool URiotWeaponComponent::IsLocal() const { return GetCharacter()->IsLocallyControlled() && GetCharacter()->IsPlayerControlled(); }
+URiotEffects* URiotWeaponComponent::GetEffects() const { return GetWorld()->GetSubsystem<URiotEffects>(); }
+
+riot::CombatEvents URiotWeaponComponent::AdvanceMove(double DeltaTime, const riot::CombatInput& Input, double Yaw, const riot::motion::MoveState& Move, bool bInAir, bool bReplay)
+{
+	riot::Combat& State = GetCombat();
+	const riot::CombatEvents Events = State.advance(Input, Move.mantle_left <= 0.0, bInAir, DeltaTime, !Move.is_dashing());
+	if (bReplay)
+	{
+		return Events;
+	}
+	// 動く前の目の位置から、反動を加える前の向きへ撃つ。撃った人の画面に映っていた場面と同じ。
+	const riot::Vec3 Eye = RiotUnits::ToCore(GetCharacter()->GetPawnViewLocation());
+	const riot::Vec3 Aim = RiotUnits::DirectionToCore(FRotator(FMath::RadiansToDegrees(Input.pitch), FMath::RadiansToDegrees(Yaw), 0.0).Vector());
+	if (Events.fired)
+	{
+		Shoot(State.loadout.held().get_settings(), State.loadout.held_gun(), Eye, Aim, Input.view_time);
+	}
+	if (Events.melee != riot::Melee::None)
+	{
+		SwingFists(Events.melee, Eye, Aim, Input.view_time);
+	}
+	for (int32 Slot = 0; Slot < 2; ++Slot)
+	{
+		if (Events.used[static_cast<size_t>(Slot)]) { UseAbility(*Events.used[static_cast<size_t>(Slot)], static_cast<riot::AbilitySlot>(Slot), Yaw); }
+	}
+	if (GetOwner()->HasAuthority())
+	{
+		URiotBodyComponent* Body = GetCharacter()->GetBody();
+		Body->Heal(Events.heal_full ? Body->GetMaxHealth() : Events.heal);
+	}
+	if (IsLocal())
+	{
+		PlayLocalEvents(Events);
+	}
+	return Events;
+}
+
+void URiotWeaponComponent::UseAbility(const riot::AbilitySettings& Ability, riot::AbilitySlot Slot, double Yaw)
+{
+	if (IsLocal()) { GetEffects()->Play(Ability.use_sound); }
+	if (!GetOwner()->HasAuthority())
+	{
+		return;
+	}
+	MulticastAbility(static_cast<uint8>(Slot));
+	if (Ability.deploy != static_cast<int>(riot::Deploy::None)) { ARiotDeployable::Place(*GetCharacter(), Slot, Yaw); }
+}
+
+void URiotWeaponComponent::MulticastAbility_Implementation(uint8 Slot)
+{
+	if (!IsLocal() && !IsRunningDedicatedServer() && Slot < 2)
+	{
+		GetEffects()->PlayAt(GetCombat().abilities.settings(static_cast<riot::AbilitySlot>(Slot)).use_sound, GetOwner()->GetActorLocation());
+	}
+}
+
+TOptional<riot::Pose> URiotWeaponComponent::SeenPose(const URiotBodyComponent& Body, double ViewTime) const
+{
+	// 撃った本人の体は巻き戻さない。参加者の画面では、映している体をそのまま調べる。
+	const bool bRewind = GetOwner()->HasAuthority() && Body.GetOwner() != GetOwner();
+	const TOptional<riot::Pose> Pose = bRewind ? Body.PoseAt(ViewTime) : TOptional<riot::Pose>(Body.CurrentPose());
+	// 撃った時刻と今で命が違えば当てない。
+	return Pose && Body.IsAlive() && !(GetOwner()->HasAuthority() && Pose->life != Body.GetLife()) ? Pose : TOptional<riot::Pose>();
+}
+
+bool URiotWeaponComponent::CheckDashHit(const riot::motion::MoveState& Move, double ViewTime, bool bReplay)
+{
+	const riot::AbilitySettings& Ability = GetCombat().abilities.settings(static_cast<riot::AbilitySlot>(Move.dash_slot));
+	if (Ability.hit_damage <= 0)
+	{
+		return false;
+	}
+	const riot::Vec3 Center = RiotUnits::ToCore(GetOwner()->GetActorLocation());
+	const double Time = riot::rewind_time(ViewTime, GetWorld()->GetTimeSeconds(), Data().net.max_rewind);
+	URiotBodyComponent* Best = nullptr;
+	double Nearest = TNumericLimits<double>::Max();
+	for (URiotBodyComponent* Body : GetWorld()->GetSubsystem<URiotWorld>()->Bodies)
+	{
+		const TOptional<riot::Pose> Pose = Body->GetOwner() == GetOwner() ? TOptional<riot::Pose>() : SeenPose(*Body, Time);
+		if (!Pose || Body->GetProtectedLeft() > 0.0)
+		{
+			continue;
+		}
+		const riot::Vec3 Offset = Pose->position + riot::Vec3{0.0, 0.0, Pose->height * 0.5} - Center;
+		if (Offset.length() < Nearest && riot::motion::dash_reaches(Move, Offset, Ability.hit_reach))
+		{
+			Nearest = Offset.length();
+			Best = Body;
+		}
+	}
+	if (!Best || bReplay || !GetOwner()->HasAuthority())
+	{
+		return Best != nullptr;
+	}
+	const URiotBodyComponent::EHurt Hurt = Best->ApplyDamage(Ability.hit_damage, GetCharacter()->GetBody());
+	if (Hurt == URiotBodyComponent::EHurt::Ignored)
+	{
+		return false;
+	}
+	const bool bDowned = Hurt == URiotBodyComponent::EHurt::Downed;
+	if (const ARiotCharacter* Victim = Cast<ARiotCharacter>(Best->GetOwner()))
+	{
+		Victim->GetWeapon()->NotifyHurt(GetOwner()->GetActorLocation());
+		if (Ability.hit_push > 0.0 && !bDowned)
+		{
+			Victim->GetRiotMovement()->Push(RiotUnits::ToUnreal(Move.dash_velocity.normalized() * Ability.hit_push + riot::Vec3{0.0, 0.0, Ability.hit_lift}));
+		}
+	}
+	ClientReport(bDowned, false, Best->GetOwner()->GetActorLocation());
+	return true;
+}
+
+URiotWeaponComponent::FShotHit URiotWeaponComponent::Resolve(const riot::Vec3& From, const riot::Vec3& To, bool bIncludeSelf, double ViewTime) const
+{
+	FShotHit Result;
+	double Nearest = (To - From).length();
+	if (Nearest <= 0.0)
+	{
+		return Result;
+	}
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(RiotShot), true);
+	FHitResult Wall;
+	if (GetWorld()->LineTraceSingleByChannel(Wall, RiotUnits::ToUnreal(From), RiotUnits::ToUnreal(To), ECC_Visibility, Params))
+	{
+		Result.hit = true;
+		Result.position = RiotUnits::ToCore(Wall.ImpactPoint);
+		Result.normal = RiotUnits::DirectionToCore(Wall.ImpactNormal);
+		Nearest = (Result.position - From).length();
+		// 技で置いた物には、壁と違って弾が跳ね返らない。
+		const ARiotDeployable* Thing = Cast<ARiotDeployable>(Wall.GetActor());
+		const int32 Index = Thing ? GetWorld()->GetSubsystem<URiotWorld>()->Deployables.IndexOfByKey(Thing) : INDEX_NONE;
+		if (Index != INDEX_NONE)
+		{
+			Result.body = true;
+			Result.target = FirstDeployable + Index;
+		}
+	}
+	const riot::Vec3 Direction = (To - From).normalized();
+	const TArray<TObjectPtr<URiotBodyComponent>>& Bodies = GetWorld()->GetSubsystem<URiotWorld>()->Bodies;
+	for (int32 i = 0; i < Bodies.Num(); ++i)
+	{
+		const URiotBodyComponent* Body = Bodies[i];
+		const bool bSelf = Body->GetOwner() == GetOwner();
+		if (bSelf && !bIncludeSelf)
+		{
+			continue;
+		}
+		const TOptional<riot::Pose> Pose = SeenPose(*Body, ViewTime);
+		if (!Pose)
+		{
+			continue;
+		}
+		if (const std::optional<riot::BodyHit> Hit = riot::hit_body(From, Direction, Nearest, *Pose, Body->Shape))
+		{
+			Nearest = Hit->distance;
+			Result = {true, From + Direction * Hit->distance, -Direction, true, i, Hit->weak};
+		}
+	}
+	return Result;
+}
+
+void URiotWeaponComponent::Shoot(const riot::WeaponSettings& Gun, int32 GunIndex, const riot::Vec3& Eye, const riot::Vec3& Aim, double ViewTime)
+{
+	const int32 Shot = GetCombat().loadout.held().shots_fired;
+	const double AimAmount = GetCombat().aim_amount();
+	if (IsLocal())
+	{
+		++LocalShots;
+		ShowShot(Gun, Shot, AimAmount, Eye, Aim);
+		const riot::Recoil::Turn Turn = Recoil.kick(Gun, Shot, AimAmount);
+		AController* Controller = GetCharacter()->GetController();
+		FRotator View = Controller->GetControlRotation().GetNormalized();
+		const double Limit = Data().player.max_pitch;
+		View.Pitch = FMath::Clamp(View.Pitch + Turn.pitch, -Limit, Limit);
+		View.Yaw += Turn.yaw;
+		Controller->SetControlRotation(View);
+		Kick = FMath::Lerp(1.0, Gun.ads_recoil_multiplier, AimAmount);
+		Flash = 1.0;
+		CycleLeft = Gun.cycle_sound.empty() ? -1.0 : Gun.cycle_delay;
+		if (!Gun.eject_on_cycle)
+		{
+			EjectCasing(Gun);
+		}
+	}
+	if (!GetOwner()->HasAuthority())
+	{
+		return;
+	}
+	GetCharacter()->GetBody()->EndProtection();
+	MulticastShot(static_cast<uint8>(GunIndex), Shot, static_cast<uint8>(FMath::RoundToInt(AimAmount * 255.0)), RiotUnits::ToUnreal(Eye), RiotUnits::DirectionToUnreal(Aim));
+
+	const double Time = riot::rewind_time(ViewTime, GetWorld()->GetTimeSeconds(), Data().net.max_rewind);
+	const double Spread = riot::ballistics::spread_at(Gun, AimAmount);
+	const auto Find = [&](const riot::Vec3& From, const riot::Vec3& To, bool bBounced) { return Resolve(From, To, bBounced && Gun.hits_self_after_bounce, Time); };
+	const TArray<TObjectPtr<URiotBodyComponent>>& Bodies = GetWorld()->GetSubsystem<URiotWorld>()->Bodies;
+	bool bHit = false, bDowned = false, bWeak = false;
+	FVector At = FVector::ZeroVector;
+	for (int32 Pellet = 0; Pellet < Gun.pellets; ++Pellet)
+	{
+		const riot::Vec3 Direction = riot::ballistics::spread_direction(Aim, Spread, riot::ballistics::seed_for(Shot, Pellet));
+		for (const riot::ballistics::Segment& Segment : riot::ballistics::trace(Find, Eye, Direction, Gun.max_range, Gun.bounces))
+		{
+			if (!Segment.hit.body)
+			{
+				continue;
+			}
+			const int32 Damage = riot::ballistics::shot_damage(Gun, Segment.distance, Segment.hit.weak);
+			if (Segment.hit.target >= FirstDeployable)
+			{
+				ARiotDeployable* Thing = DeployableAt(Segment.hit.target);
+				const ARiotDeployable::EHurt Hurt = Thing ? Thing->Hurt(Damage, GetOwner()) : ARiotDeployable::EHurt::Ignored;
+				if (Hurt != ARiotDeployable::EHurt::Ignored)
+				{
+					bHit = true;
+					bDowned |= Hurt == ARiotDeployable::EHurt::Broke;
+					At = RiotUnits::ToUnreal(Segment.hit.position);
+				}
+				continue;
+			}
+			URiotBodyComponent* Body = Bodies[Segment.hit.target];
+			const URiotBodyComponent::EHurt Hurt = Body->ApplyDamage(Damage, GetCharacter()->GetBody());
+			if (Hurt == URiotBodyComponent::EHurt::Ignored)
+			{
+				continue;
+			}
+			const bool bDownedNow = Hurt == URiotBodyComponent::EHurt::Downed;
+			if (const ARiotCharacter* Victim = Cast<ARiotCharacter>(Body->GetOwner()))
+			{
+				Victim->GetWeapon()->NotifyHurt(RiotUnits::ToUnreal(Segment.from));
+			}
+			// 跳ね返った弾が自分に当たったときは、当てた印を出さない (痛い音だけ)。
+			if (Body->GetOwner() != GetOwner())
+			{
+				bHit = true;
+				bDowned |= bDownedNow;
+				bWeak |= Segment.hit.weak;
+				At = RiotUnits::ToUnreal(Segment.hit.position);
+			}
+		}
+	}
+	if (bHit)
+	{
+		// 部屋を立てた人自身なら、その場で実行される。
+		ClientReport(bDowned, bWeak, At);
+	}
+}
+
+ARiotDeployable* URiotWeaponComponent::DeployableAt(int32 Target) const
+{
+	const TArray<TObjectPtr<ARiotDeployable>>& All = GetWorld()->GetSubsystem<URiotWorld>()->Deployables;
+	return All.IsValidIndex(Target - FirstDeployable) ? All[Target - FirstDeployable].Get() : nullptr;
+}
+
+void URiotWeaponComponent::SwingFists(riot::Melee Kind, const riot::Vec3& Eye, const riot::Vec3& Aim, double ViewTime)
+{
+	const bool bKick = Kind == riot::Melee::Kick;
+	if (IsLocal())
+	{
+		Swing = 1.0;
+		SwingKind = Kind;
+		ShowSwing(Kind, RiotUnits::ToUnreal(Eye));
+	}
+	if (!GetOwner()->HasAuthority())
+	{
+		return;
+	}
+	GetCharacter()->GetBody()->EndProtection();
+	MulticastSwing(static_cast<uint8>(Kind));
+	const riot::FistSettings& Fists = Data().fists;
+	const double Time = riot::rewind_time(ViewTime, GetWorld()->GetTimeSeconds(), Data().net.max_rewind);
+	// 刀を抜いている間は、届く距離と威力が上がる。
+	const riot::AbilitySettings* Blade = GetCombat().abilities.blade();
+	const double Reach = (bKick ? Fists.kick_range : Fists.punch_range) * (Blade ? Blade->melee_range_multiplier : 1.0);
+	const int32 Damage = FMath::RoundToInt32((bKick ? Fists.kick_damage : Fists.punch_damage) * (Blade ? Blade->melee_damage_multiplier : 1.0));
+	const FShotHit Hit = Resolve(Eye, Eye + Aim * Reach, false, Time);
+	if (!Hit.body)
+	{
+		return;
+	}
+	if (ARiotDeployable* Thing = DeployableAt(Hit.target))
+	{
+		const ARiotDeployable::EHurt Hurt = Thing->Hurt(Damage, GetOwner());
+		if (Hurt != ARiotDeployable::EHurt::Ignored) { ClientReport(Hurt == ARiotDeployable::EHurt::Broke, false, RiotUnits::ToUnreal(Hit.position)); }
+		return;
+	}
+	URiotBodyComponent* Body = GetWorld()->GetSubsystem<URiotWorld>()->Bodies[Hit.target];
+	const URiotBodyComponent::EHurt Hurt = Body->ApplyDamage(Damage, GetCharacter()->GetBody());
+	if (Hurt == URiotBodyComponent::EHurt::Ignored)
+	{
+		return;
+	}
+	const bool bDowned = Hurt == URiotBodyComponent::EHurt::Downed;
+	if (const ARiotCharacter* Victim = Cast<ARiotCharacter>(Body->GetOwner()))
+	{
+		Victim->GetWeapon()->NotifyHurt(RiotUnits::ToUnreal(Eye));
+		if (bKick && !bDowned)
+		{
+			const riot::Vec3 Away = riot::Vec3{Aim.x, Aim.y, 0.0}.normalized() * Fists.kick_push;
+			Victim->GetRiotMovement()->Push(RiotUnits::ToUnreal(Away + riot::Vec3{0.0, 0.0, Fists.kick_lift}));
+		}
+	}
+	ClientReport(bDowned, false, RiotUnits::ToUnreal(Hit.position));
+}
+
+void URiotWeaponComponent::ClientReport_Implementation(bool bDowned, bool bWeak, FVector_NetQuantize10 At)
+{
+	++ConfirmedHits;
+	if (!IsLocal())
+	{
+		return;
+	}
+	URiotEffects* Effects = GetEffects();
+	Mark = bDowned ? EMark::Down : bWeak ? EMark::Weak : EMark::Hit;
+	MarkLeft = MarkTime;
+	if (bWeak)
+	{
+		Effects->Play("headshot");
+	}
+	if (bDowned)
+	{
+		Effects->Play("down");
+	}
+	else if (!bWeak)
+	{
+		Effects->Play("hit");
+	}
+	Effects->Sparks(At, (GetCharacter()->GetPawnViewLocation() - At).GetSafeNormal(), bWeak ? WeakColor : HitColor);
+}
+
+void URiotWeaponComponent::ServerSwapGun_Implementation()
+{
+	if (ARiotGameMode* Mode = GetWorld()->GetAuthGameMode<ARiotGameMode>()) { Mode->SwapGun(*GetCharacter()); }
+}
+
+void URiotWeaponComponent::ClientPicked_Implementation(bool bGun)
+{
+	if (IsLocal()) { GetEffects()->Play(bGun ? "reload_end" : "shell_in"); }
+}
+
+void URiotWeaponComponent::NotifyHurt(const FVector& From)
+{
+	if (ARiotBotController* Bot = Cast<ARiotBotController>(GetCharacter()->GetController())) { Bot->Hurt(From); }
+	ClientHurt(From);
+}
+
+void URiotWeaponComponent::ClientHurt_Implementation(FVector_NetQuantize10 From)
+{
+	// 通信なしで遊ぶときは、ボットの体の分もここへ来る。
+	if (!IsLocal())
+	{
+		return;
+	}
+	++HurtCount;
+	HurtLeft = HurtTime;
+	HurtFrom = From;
+	GetEffects()->Play("player_hurt");
+}
+
+void URiotWeaponComponent::ShowShot(const riot::WeaponSettings& Gun, int32 Shot, double AimAmount, const riot::Vec3& Eye, const riot::Vec3& Aim)
+{
+	if (IsRunningDedicatedServer())
+	{
+		return;
+	}
+	URiotEffects* Effects = GetEffects();
+	const bool bLocal = IsLocal();
+	if (bLocal)
+	{
+		Effects->Play(Gun.shoot_sound);
+	}
+	else
+	{
+		Effects->PlayAt(Gun.shoot_sound, RiotUnits::ToUnreal(Eye));
+	}
+	const double Spread = riot::ballistics::spread_at(Gun, AimAmount);
+	const double Now = GetWorld()->GetTimeSeconds();
+	const auto Find = [&](const riot::Vec3& From, const riot::Vec3& To, bool) { return Resolve(From, To, false, Now); };
+	const FLinearColor BeamColor(FColor::FromHex(UTF8_TO_TCHAR(Gun.beam_color.c_str())));
+	bool bWall = false, bBody = false;
+	for (int32 Pellet = 0; Pellet < Gun.pellets; ++Pellet)
+	{
+		const riot::Vec3 Direction = riot::ballistics::spread_direction(Aim, Spread, riot::ballistics::seed_for(Shot, Pellet));
+		const std::vector<riot::ballistics::Segment> Path = riot::ballistics::trace(Find, Eye, Direction, Gun.max_range, Gun.bounces);
+		for (size_t i = 0; i < Path.size(); ++i)
+		{
+			const riot::ballistics::Segment& Segment = Path[i];
+			const FVector To = RiotUnits::ToUnreal(Segment.to);
+			if (Gun.show_beam)
+			{
+				riot::Vec3 Start = Segment.from;
+				if (i == 0)
+				{
+					// 最初の区間は、目ではなく銃口のあたりから出す。
+					const riot::Vec3 Right = riot::Vec3{0.0, 0.0, 1.0}.cross(Direction).normalized();
+					const riot::Vec3 Up = Direction.cross(Right);
+					Start = Start + Direction * MuzzleAhead + (Right * MuzzleSide * (URiotUser::Get().GetSettings().left_handed ? -1.0 : 1.0) - Up * MuzzleDrop) * (1.0 - AimAmount);
+				}
+				Effects->Beam(RiotUnits::ToUnreal(Start), To, BeamColor, Gun.beam_width, Gun.beam_time);
+			}
+			if (Segment.hit.body)
+			{
+				// 体に当たった印と音は、部屋の知らせで出す。置いた物は、その場で光らせる。
+				ARiotDeployable* Thing = DeployableAt(Segment.hit.target);
+				const bool bSafe = Thing && !Thing->IsBreakableBy(GetOwner());
+				bBody |= !bSafe;
+				bWall |= bSafe;
+				if (Thing && bLocal) { Thing->ShowHit(); }
+			}
+			else if (Segment.hit.hit)
+			{
+				bWall = true;
+				Effects->Sparks(To, RiotUnits::DirectionToUnreal(Segment.hit.normal), WallColor);
+				if (i + 1 < Path.size())
+				{
+					Effects->PlayAt(Gun.bounce_sound, To);
+				}
+			}
+		}
+	}
+	if (bLocal && bWall && !bBody)
+	{
+		Effects->Play("wall");
+	}
+}
+
+void URiotWeaponComponent::EjectCasing(const riot::WeaponSettings& Gun)
+{
+	// 熱で撃つ銃と未来の銃 (光の筋、刃) は薬莢を出さない。
+	if (Gun.uses_heat() || Gun.uses_spin() || Gun.show_beam)
+	{
+		return;
+	}
+	const FRotationMatrix View(GetCharacter()->GetViewRotation());
+	const FVector Right = View.GetUnitAxis(EAxis::Y), Up = View.GetUnitAxis(EAxis::Z);
+	const FVector At = GetCharacter()->GetPawnViewLocation() + View.GetUnitAxis(EAxis::X) * 38.0 + (Right * 10.0 - Up * 9.0) * (1.0 - GetCombat().aim_amount() * 0.6);
+	GetEffects()->Casing(At, GetOwner()->GetVelocity() + Right * FMath::FRandRange(120.0, 180.0) + Up * FMath::FRandRange(130.0, 190.0), Gun.reload_one_by_one);
+}
+
+void URiotWeaponComponent::ShowSwing(riot::Melee Kind, const FVector& At)
+{
+	const riot::FistSettings& Fists = Data().fists;
+	const std::string& Sound = Kind == riot::Melee::Kick ? Fists.kick_sound : Fists.punch_sound;
+	if (IsLocal())
+	{
+		GetEffects()->Play(Sound);
+	}
+	else
+	{
+		GetEffects()->PlayAt(Sound, At);
+	}
+}
+
+void URiotWeaponComponent::MulticastShot_Implementation(uint8 GunIndex, int32 Shot, uint8 AimAmount, FVector_NetQuantize10 Eye, FVector_NetQuantizeNormal Aim)
+{
+	const std::vector<std::string>& Names = Data().versus.weapons;
+	if (IsLocal() || GunIndex >= Names.size())
+	{
+		return;
+	}
+	const riot::WeaponSettings& Gun = Data().weapons.at(Names[GunIndex]);
+	ShowShot(Gun, Shot, AimAmount / 255.0, RiotUnits::ToCore(Eye), RiotUnits::DirectionToCore(Aim));
+	if (Gun.uses_spin())
+	{
+		// 次の知らせが、刃の止まった時の連射の間隔より遅れたら、押すのをやめたとみなす。
+		RemoteSpinGun = &Gun;
+		RemoteSpinLeft = 1.0 / (Gun.shots_per_second * Gun.spin_start_rate) + RemoteSpinSlack;
+	}
+}
+
+void URiotWeaponComponent::MulticastSwing_Implementation(uint8 Kind)
+{
+	if (!IsLocal())
+	{
+		ShowSwing(static_cast<riot::Melee>(Kind), GetOwner()->GetActorLocation());
+		GetCharacter()->GetBody()->ShowSwing(static_cast<riot::Melee>(Kind) == riot::Melee::Kick);
+	}
+}
+
+void URiotWeaponComponent::PlayLocalEvents(const riot::CombatEvents& Events)
+{
+	URiotEffects* Effects = GetEffects();
+	const riot::WeaponSettings& Gun = GetCombat().loadout.held().get_settings();
+	if (Events.drew)
+	{
+		Effects->Play("reload_end");
+		CycleLeft = -1.0;
+	}
+	if (Events.empty)
+	{
+		Effects->Play("empty");
+	}
+	if (Events.overheated)
+	{
+		Effects->Play(Gun.overheat_sound);
+	}
+	if (Events.reload_started && Gun.mag_out_sound.empty())
+	{
+		Effects->Play("reload_start");
+	}
+	if (Events.reload_finished)
+	{
+		// 撃ち尽くしてからなら、遊底やレバーを引く音。
+		if (GetCombat().is_reload_from_empty() && !Gun.rack_sound.empty())
+		{
+			Effects->Play(Gun.rack_sound);
+		}
+		else if (Gun.mag_in_sound.empty())
+		{
+			Effects->Play("reload_end");
+		}
+	}
+}
+
+void URiotWeaponComponent::UpdateReloadSounds()
+{
+	const riot::Loadout& Loadout = GetCombat().loadout;
+	const riot::WeaponState& State = Loadout.held();
+	const riot::WeaponSettings& Gun = State.get_settings();
+	const double Progress = State.reload_progress();
+	if (Loadout.hand == LastSlot && Gun.reload_one_by_one && State.ammo > LastAmmo)
+	{
+		GetEffects()->Play(Gun.mag_in_sound);
+	}
+	if (!Gun.reload_one_by_one && State.is_reloading())
+	{
+		if (Progress >= MagOutAt && LastReloadProgress < MagOutAt) { GetEffects()->Play(Gun.mag_out_sound); }
+		if (Progress >= MagInAt && LastReloadProgress < MagInAt) { GetEffects()->Play(Gun.mag_in_sound); }
+	}
+	LastReloadProgress = Progress;
+	LastAmmo = State.ammo;
+	LastSlot = Loadout.hand;
+}
+
+void URiotWeaponComponent::UpdateSpinSound(double DeltaTime)
+{
+	// 自分の銃と、部屋で動かしている人の銃は、状態の速さを使う。参加者の画面の他の人は、届いた知らせから見積もる。
+	const riot::WeaponSettings* Gun = nullptr;
+	double Spin = 0.0;
+	const riot::WeaponState& State = GetCombat().loadout.held();
+	if (GetOwner()->GetLocalRole() != ROLE_SimulatedProxy)
+	{
+		if (State.get_settings().uses_spin())
+		{
+			Gun = &State.get_settings();
+			Spin = State.spin;
+		}
+	}
+	else if (RemoteSpinGun)
+	{
+		RemoteSpinLeft -= DeltaTime;
+		const double Change = RemoteSpinLeft > 0.0 ? DeltaTime / RemoteSpinGun->spin_up_time : -DeltaTime / RemoteSpinGun->spin_down_time;
+		RemoteSpin = FMath::Clamp(RemoteSpin + Change, 0.0, 1.0);
+		Gun = RemoteSpinGun;
+		Spin = RemoteSpin;
+	}
+	if (!Gun || Spin <= SpinSilent)
+	{
+		if (SpinAudio && SpinAudio->IsPlaying()) { SpinAudio->Stop(); }
+		return;
+	}
+	if (!SpinAudio)
+	{
+		SpinAudio = NewObject<UAudioComponent>(GetOwner());
+		SpinAudio->SetupAttachment(GetOwner()->GetRootComponent());
+		SpinAudio->bAutoActivate = false;
+		SpinAudio->bAllowSpatialization = !IsLocal();
+		SpinAudio->AttenuationSettings = IsLocal() ? nullptr : GetEffects()->GetAttenuation();
+		SpinAudio->SetSound(GetEffects()->FindSound(Gun->spin_sound));
+		SpinAudio->RegisterComponent();
+	}
+	SpinAudio->SetPitchMultiplier(static_cast<float>(FMath::Lerp(Gun->spin_sound_pitch_min, 1.0, Spin)));
+	SpinAudio->SetVolumeMultiplier(URiotEffects::GetVolume() * FMath::Pow(10.0f, static_cast<float>(FMath::Lerp(Gun->spin_sound_quiet_db, 0.0, Spin)) / 20.0f));
+	if (!SpinAudio->IsPlaying())
+	{
+		SpinAudio->Play();
+	}
+}
+
+void URiotWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	if (GetOwner()->HasAuthority() && !IsLocal())
+	{
+		// 与えたダメージの分は部屋しか知らない。切り捨てて送り、手元だけが先に使えると思わないようにする。
+		const riot::AbilityState& Abilities = GetCombat().abilities;
+		UltSent.Charge = static_cast<uint16>(FMath::FloorToInt32(Abilities.ult_charge * ChargeSteps));
+		UltSent.Uses = static_cast<uint8>(Abilities.ult_uses);
+	}
+	if (IsRunningDedicatedServer())
+	{
+		return;
+	}
+	UpdateSpinSound(DeltaTime);
+	if (!IsLocal())
+	{
+		return;
+	}
+	if (bUltWaiting) { OnRep_Ult(); }
+	MarkLeft = FMath::Max(MarkLeft - DeltaTime, 0.0);
+	HurtLeft = FMath::Max(HurtLeft - DeltaTime, 0.0);
+	Kick *= FMath::Exp(-DeltaTime / KickRecovery);
+	Flash = FMath::Max(Flash - DeltaTime / FlashTime, 0.0);
+	Swing = FMath::Max(Swing - DeltaTime / SwingTime, 0.0);
+	const riot::WeaponSettings& Gun = GetCombat().loadout.held().get_settings();
+	CycleShow = FMath::Max(CycleShow - DeltaTime / FMath::Max(Gun.cycle_show_time, 0.01), 0.0);
+	if (CycleLeft >= 0.0)
+	{
+		CycleLeft -= DeltaTime;
+		if (CycleLeft < 0.0)
+		{
+			// ポンプやボルトを引く。散弾銃と狙撃銃は、ここで薬莢が飛ぶ。
+			CycleShow = 1.0;
+			GetEffects()->Play(Gun.cycle_sound);
+			if (Gun.eject_on_cycle)
+			{
+				EjectCasing(Gun);
+			}
+		}
+	}
+	UpdateReloadSounds();
+}
+
+void URiotWeaponComponent::OnRep_Ult()
+{
+	// 使ったことがまだ部屋に届いていなければ、使う前の量。満タンのままだと次が届かないので、捨てずに合うまで待つ。
+	riot::AbilityState& Abilities = GetCombat().abilities;
+	bUltWaiting = static_cast<uint8>(Abilities.ult_uses) != UltSent.Uses;
+	if (!bUltWaiting) { Abilities.ult_charge = UltSent.Charge / ChargeSteps; }
+}
+
+void URiotWeaponComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(URiotWeaponComponent, UltSent, COND_OwnerOnly);
+}
+
+void URiotWeaponComponent::ServerFillUlt_Implementation()
+{
+#if !UE_BUILD_SHIPPING
+	GetCombat().abilities.ult_charge = 1.0;
+	GetCombat().abilities.skill_left = 0.0;
+#endif
+}
+
+void URiotWeaponComponent::ServerNextGun_Implementation()
+{
+#if !UE_BUILD_SHIPPING
+	riot::Combat& State = GetCombat();
+	const int32 Count = static_cast<int32>(State.loadout.all().size());
+	const auto& Slot = State.loadout.slots[1];
+	// 最初の銃 (一覧の先頭) はいつも1つ目の枠にあるので飛ばす。
+	int32 Next = Slot ? Slot->gun % (Count - 1) + 1 : 1;
+	if (State.loadout.slots[0]->gun == Next) { Next = Next % (Count - 1) + 1; }
+	State.equip(1, Next, State.loadout.all()[static_cast<size_t>(Next)]->max_reserve);
+#endif
+}

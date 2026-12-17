@@ -1,0 +1,28 @@
+{
+	"materials": {
+		"Dark": {
+			"color": "#0F0E14",
+			"roughness": 0.55,
+			"grime": 0.3
+		},
+		"Steel": {
+			"color": "#4B4A58",
+			"metallic": 0.8,
+			"roughness": 0.45,
+			"wear": 0.6,
+			"grime": 0.6,
+			"bump": 1.0
+		},
+		"Neon": {
+			"color": "#F2A24E",
+			"glow": 7
+		},
+		"Cool": {
+			"color": "#E86BB0",
+			"glow": 7
+		}
+	},
+	"sockets": {
+		"Light": [280, 4, -80]
+	}
+}

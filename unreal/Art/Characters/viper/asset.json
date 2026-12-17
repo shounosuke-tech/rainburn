@@ -1,0 +1,12 @@
+{
+	"materials": {
+		"Coat": {"color": "#1B1922", "roughness": 0.72, "grime": 0.4, "bump": 1.6, "tiling": 0.5, "rim": 0.45, "rim_color": "#B8B4D0"},
+		"Lining": {"color": "#5E3E0C", "roughness": 0.65, "grime": 0.3, "bump": 1.0, "rim": 0.45},
+		"Scarf": {"color": "#E8AE2C", "roughness": 0.75, "glow": 0.12, "bump": 1.6, "tiling": 0.5, "rim": 0.5, "rim_color": "#FFE9A8"},
+		"Black": {"color": "#121118", "roughness": 0.55, "wear": 0.4, "wear_color": "#5B5868", "wear_metal": 0.0, "grime": 0.25, "bump": 1.0, "rim": 0.45, "rim_color": "#B8B4D0"},
+		"Plate": {"color": "#34313E", "metallic": 0.4, "roughness": 0.5, "wear": 0.6, "wear_color": "#8A8698", "grime": 0.35, "rim": 0.4},
+		"Metal": {"color": "#8A8894", "metallic": 0.85, "roughness": 0.42, "wear": 0.5, "grime": 0.4, "rim": 0.25},
+		"Hair": {"color": "#2A2734", "roughness": 0.7, "grime": 0.2, "bump": 1.4, "rim": 0.5, "rim_color": "#B8B4D0"},
+		"Light": {"color": "#E8AC20", "glow": 7.0}
+	}
+}

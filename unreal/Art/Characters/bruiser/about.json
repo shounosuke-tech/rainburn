@@ -1,0 +1,7 @@
+{
+	"owner": "",
+	"status": "review",
+	"origin": "形は自作 (AI が書いた build.py で作成)。骨と、骨への付き方の見本は Epic の標準の人形 (docs/ASSETS.md)",
+	"license": "自社。骨と動きは Unreal Engine EULA",
+	"ai": true
+}

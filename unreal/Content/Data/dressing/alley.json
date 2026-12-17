@@ -1,0 +1,82 @@
+{
+	"materials": {
+		"Road": {"parent": "M_Ground", "Color": "#2A2833", "Color2": "#3A3744", "Puddles": 0.47},
+		"Concrete": {"parent": "M_Wall", "Pattern": 0, "Color": "#4A4756", "Color2": "#5E5A66", "Wet": 0.4},
+		"Brick": {"parent": "M_Wall", "Pattern": 1, "Color": "#5A3038", "Color2": "#7A4640", "Wet": 0.35},
+		"Plates": {"parent": "M_Wall", "Pattern": 2, "Color": "#2F4A50", "Color2": "#48626A", "Wet": 0.4},
+		"Windows": {"parent": "M_Wall", "Pattern": 3, "Color": "#383544", "Color2": "#4C4858", "Wet": 0.4, "Glow": 2.5},
+		"Trim": {"parent": "M_Wall", "Pattern": 0, "Color": "#24222C", "Color2": "#32303C", "Wet": 0.5},
+		"Tower": {"parent": "M_Wall", "Pattern": 3, "Color": "#15141C", "Color2": "#1E1C28", "Wet": 0.5, "Glow": 1.2}
+	},
+	"shapes": [
+		{"match": "Floor", "materials": ["Road"]},
+		{"match": "Wall", "materials": ["Concrete"]},
+		{"match": "Building", "materials": ["Windows", "Brick", "Windows", "Concrete", "Plates"]},
+		{"match": "Fence", "materials": ["Plates"]},
+		{"match": "Crate", "props": ["crate"]},
+		{"match": "Stall", "props": ["stall"], "light": {"power": 5, "reach": 3, "color": "#F2A24E"}},
+		{"match": "Awning", "props": ["awning"], "light": {"power": 22, "reach": 7, "color": "#F2A24E", "shadow": true}},
+		{"match": "Screen", "props": ["screen"], "light": {"power": 30, "reach": 9, "color": "#3FD0D8"}},
+		{"match": "Sign", "props": ["sign_rain", "sign_bowl", "sign_bolt"], "colors": ["#E86BB0", "#3FD0D8", "#F2C14E", "#4FB8A8", "#E8433F"], "light": {"power": 18, "reach": 7}}
+	],
+	"trims": [
+		{"match": "Building", "material": "Trim", "z": 0, "height": 0.35, "out": 0.05},
+		{"match": "Building", "material": "Trim", "z": 2.95, "height": 0.22, "out": 0.12},
+		{"match": "Building", "material": "Trim", "z": -0.5, "height": 0.6, "out": 0.15},
+		{"match": "Wall", "material": "Trim", "z": 0, "height": 0.4, "out": 0.06},
+		{"match": "Wall", "material": "Trim", "z": -0.4, "height": 0.5, "out": 0.1}
+	],
+	"facades": [
+		{"match": "Building", "props": ["shutter"], "along": -1.2, "z": 0, "chance": 0.55, "light": {"power": 3, "reach": 4, "color": "#4FB8A8"}},
+		{"match": "Building", "props": ["door", "door", "vending"], "along": 1.35, "z": 0, "chance": 0.6, "light": {"power": 7, "reach": 5, "color": "#FFC98A"}},
+		{"match": "Building", "props": ["vent"], "along": 1.75, "z": 3.75, "chance": 0.6},
+		{"match": "Building", "props": ["vent"], "along": -1.75, "z": 5.2, "chance": 0.4},
+		{"match": "Building", "props": ["pipes"], "along": 2.2, "z": 0, "chance": 0.4},
+		{"match": "Building", "props": ["lamp"], "along": -2.2, "z": 3.5, "chance": 0.25, "light": {"power": 16, "reach": 8, "color": "#FFB870"}}
+	],
+	"props": [
+		{"prop": "cables", "at": [5.5, -5.2, 5.2], "yaw": 180, "scale": [1.964, 1, 1], "light": {"power": 10, "reach": 7, "color": "#F2A24E"}},
+		{"prop": "cables", "at": [5.5, 4.6, 5.6], "yaw": 180, "scale": [1.964, 1, 1], "light": {"power": 10, "reach": 7, "color": "#F2A24E"}},
+		{"prop": "cables", "at": [5.5, -4, 4.9], "yaw": -90, "scale": [0.536, 1, 1]},
+		{"prop": "cables", "at": [12, -5.5, 5.3], "yaw": 90, "scale": [0.536, 1, 1]},
+		{"prop": "cables", "at": [-5.5, -4, 4.8], "yaw": -90, "scale": [0.536, 1, 1]},
+		{"prop": "sign_rain", "at": [-2.72, -4.95, 2.7], "yaw": 180, "color": "#E86BB0", "light": {"power": 30, "reach": 9}},
+		{"prop": "sign_bowl", "at": [-2.5, -4.95, 2.7], "yaw": 0, "color": "#3FD0D8", "light": {"power": 20, "reach": 8}},
+		{"prop": "sign_bolt", "at": [4.95, 5.72, 2.7], "yaw": 90, "color": "#F2C14E", "light": {"power": 14, "reach": 7}},
+		{"prop": "sign_bowl", "at": [4.95, 5.5, 2.7], "yaw": -90, "color": "#E86BB0", "light": {"power": 30, "reach": 9}},
+		{"prop": "sign_rain", "at": [-4.95, 2.6, 4.2], "yaw": 90, "color": "#E8433F", "light": {"power": 20, "reach": 8}},
+		{"prop": "vending", "at": [5.5, 1.9, 0], "yaw": 180, "light": {"power": 14, "reach": 6, "color": "#BFE9F2"}},
+		{"prop": "vending", "at": [5.5, 0.8, 0], "yaw": 180},
+		{"prop": "balcony", "at": [1.2, -5.5, 3.4], "yaw": 90},
+		{"prop": "balcony", "at": [-5.5, -1.4, 5.9], "yaw": 0},
+		{"prop": "balcony", "at": [-1.2, 5.5, 3.4], "yaw": -90},
+		{"prop": "lamp", "at": [5.5, -2.2, 3.6], "yaw": 180, "light": {"power": 26, "reach": 9, "color": "#FFB870", "shadow": true}},
+		{"prop": "roof_tank", "at": [8, -8, 8], "yaw": 20},
+		{"prop": "roof_tank", "at": [0, 8, 9], "yaw": 70},
+		{"prop": "roof_tank", "at": [-8, -8, 6], "yaw": 130},
+		{"prop": "roof_tank", "at": [16, 0, 8], "yaw": 200},
+		{"prop": "drain", "at": [4, -10, 0], "yaw": 90},
+		{"prop": "drain", "at": [4, -6.9, 0], "yaw": 90},
+		{"prop": "drain", "at": [9, -4, 0], "yaw": 0},
+		{"prop": "drain", "at": [-9, -4, 0], "yaw": 0},
+		{"prop": "drain", "at": [-4, 8, 0], "yaw": 90}
+	],
+	"backdrop": [
+		{"material": "Tower", "at": [34, -20, 14], "size": [9, 12, 28]},
+		{"material": "Tower", "at": [38, -4, 20], "size": [10, 9, 40]},
+		{"material": "Tower", "at": [33, 12, 12], "size": [8, 14, 24]},
+		{"material": "Tower", "at": [-34, 14, 16], "size": [9, 10, 32]},
+		{"material": "Tower", "at": [-36, -6, 12], "size": [8, 14, 24]},
+		{"material": "Tower", "at": [-32, -24, 20], "size": [10, 9, 40]},
+		{"material": "Tower", "at": [-14, -36, 14], "size": [14, 9, 28]},
+		{"material": "Tower", "at": [4, -38, 21], "size": [9, 10, 42]},
+		{"material": "Tower", "at": [20, -34, 12], "size": [12, 8, 24]},
+		{"material": "Tower", "at": [18, 36, 18], "size": [10, 9, 36]},
+		{"material": "Tower", "at": [-2, 34, 13], "size": [13, 8, 26]},
+		{"material": "Tower", "at": [-18, 38, 20], "size": [9, 10, 40]}
+	],
+	"sky": {"moon_pitch": -55, "moon_yaw": -60, "moon_power": 1.6, "moon_color": "#8FA8E8", "ambient_power": 18, "ambient_color": "#A09CE0", "fill": 0.6},
+	"fog": {"density": 0.035, "falloff": 0.15, "color": "#3A3F70", "power": 0.5, "haze": 1.6},
+	"picture": {"bloom": 0.8, "vignette": 0.35, "saturation": 1.05, "contrast": 1.05, "exposure": 0},
+	"rain": 2600
+}

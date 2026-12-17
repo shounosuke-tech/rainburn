@@ -1,0 +1,16 @@
+{
+	"sight_range": 35.0,
+	"field_of_view": 120.0,
+	"reaction_time": 0.4,
+	"lose_time": 2.5,
+	"turn_speed": 360.0,
+	"aim_error": 2.5,
+	"aim_error_interval": 0.6,
+	"fire_tolerance": 3.0,
+	"fight_distance": 9.0,
+	"fight_band": 3.0,
+	"short_reach_share": 0.6,
+	"strafe_time_min": 0.5,
+	"strafe_time_max": 1.5,
+	"roam_time": 12.0
+}

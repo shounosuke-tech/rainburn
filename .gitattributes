@@ -2,3 +2,11 @@
 *.png binary
 *.wav binary
 *.translation binary
+# Unreal 版の大きなファイルは Git LFS で管理する (初めての PC では git lfs install)
+*.uasset filter=lfs diff=lfs merge=lfs -text
+*.umap filter=lfs diff=lfs merge=lfs -text
+unreal/Art/**/*.glb filter=lfs diff=lfs merge=lfs -text
+unreal/Art/**/*.fbx filter=lfs diff=lfs merge=lfs -text
+unreal/Art/**/*.blend filter=lfs diff=lfs merge=lfs -text
+unreal/Art/**/*.wav filter=lfs diff=lfs merge=lfs -text
+unreal/Art/**/*.png filter=lfs diff=lfs merge=lfs -text

@@ -1,0 +1,12 @@
+{
+	"materials": {
+		"Iron": {
+			"color": "#2E2D36",
+			"metallic": 0.8,
+			"roughness": 0.45,
+			"wear": 0.8,
+			"grime": 0.8,
+			"bump": 1.2
+		}
+	}
+}

@@ -1,0 +1,68 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+#include <string>
+#include "RiotEffects.generated.h"
+
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
+class USoundAttenuation;
+class USoundBase;
+class UStaticMesh;
+class UStaticMeshComponent;
+
+// 小さな飛び散る物、光の筋、音。遊びの結果には関わらない。見た目の作り込みは U-3 で行う。
+UCLASS()
+class RIOT_API URiotEffects : public UTickableWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
+	virtual void Tick(float DeltaTime) override;
+	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(URiotEffects, STATGROUP_Tickables); }
+
+	void Beam(const FVector& From, const FVector& To, const FLinearColor& Color, double WidthMeters, double Seconds);
+	void Sparks(const FVector& At, const FVector& Normal, const FLinearColor& Color);
+	void Casing(const FVector& At, const FVector& Velocity, bool bShell);
+
+	// 名前は JSON の *_sound と同じ。空なら何もしない。
+	void Play(const std::string& Name);
+	void PlayAt(const std::string& Name, const FVector& At);
+	USoundBase* FindSound(const std::string& Name);
+	// 設定の効果音の音量 (0〜1)
+	static float GetVolume();
+	USoundAttenuation* GetAttenuation() const { return Attenuation; }
+
+private:
+	struct FBit
+	{
+		int32 Part = 0;
+		FVector Velocity = FVector::ZeroVector;
+		FVector Scale = FVector::OneVector;
+		double Gravity = 0.0;
+		double Left = 0.0;
+		double Total = 1.0;
+		// 光の筋は、長さを保って細くなる
+		bool bKeepLength = false;
+	};
+	FBit& Emit(const FTransform& Place, const FLinearColor& Color, double Seconds);
+
+	UPROPERTY()
+	TObjectPtr<AActor> Holder;
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> Parts;
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> Looks;
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> Cube;
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> Glow;
+	UPROPERTY()
+	TMap<FName, TObjectPtr<USoundBase>> Sounds;
+	UPROPERTY()
+	TObjectPtr<USoundAttenuation> Attenuation;
+
+	TArray<int32> Free;
+	TArray<FBit> Bits;
+};

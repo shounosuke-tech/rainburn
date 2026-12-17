@@ -1,0 +1,32 @@
+{
+	"materials": {
+		"Shell": {
+			"color": "#7A3B34",
+			"metallic": 0.3,
+			"roughness": 0.58,
+			"wear": 0.8,
+			"grime": 0.45,
+			"bump": 1.1
+		},
+		"Frame": {
+			"color": "#1C1A24",
+			"metallic": 0.4,
+			"roughness": 0.5,
+			"wear": 0.6,
+			"grime": 0.4,
+			"bump": 1.0
+		},
+		"Mark": {
+			"color": "#C9C4B8",
+			"roughness": 0.7,
+			"wear": 0.9,
+			"wear_color": "#5A4A44",
+			"wear_metal": 0.0,
+			"grime": 0.6
+		},
+		"Neon": {
+			"color": "#3FD0D8",
+			"glow": 7
+		}
+	}
+}

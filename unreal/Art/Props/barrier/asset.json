@@ -1,0 +1,29 @@
+{
+	"materials": {
+		"Concrete": {
+			"color": "#6A6872",
+			"roughness": 0.8,
+			"wear": 0.5,
+			"wear_color": "#9A98A0",
+			"wear_metal": 0.0,
+			"grime": 0.45,
+			"bump": 1.4
+		},
+		"Paint": {
+			"color": "#C2912A",
+			"roughness": 0.7,
+			"wear": 0.9,
+			"wear_color": "#6A6872",
+			"wear_metal": 0.0,
+			"grime": 0.7
+		},
+		"Dark": {
+			"color": "#1C1A24",
+			"metallic": 0.4,
+			"roughness": 0.5,
+			"wear": 0.6,
+			"grime": 0.4,
+			"bump": 1.0
+		}
+	}
+}

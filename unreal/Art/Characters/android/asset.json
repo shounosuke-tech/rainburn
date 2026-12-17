@@ -1,0 +1,9 @@
+{
+	"materials": {
+		"Shell": {"color": "#A9A6B4", "metallic": 0.55, "roughness": 0.48, "wear": 0.6, "wear_color": "#E4E2EA", "grime": 0.45, "bump": 0.7, "rim": 0.35, "rim_color": "#FFE0C0"},
+		"Joint": {"color": "#15141B", "roughness": 0.6, "grime": 0.3, "bump": 1.0, "rim": 0.5, "rim_color": "#FFE0C0"},
+		"Dark": {"color": "#33303C", "metallic": 0.5, "roughness": 0.5, "wear": 0.5, "grime": 0.35, "rim": 0.4},
+		"Metal": {"color": "#8A8894", "metallic": 0.85, "roughness": 0.4, "wear": 0.6, "grime": 0.4, "rim": 0.25},
+		"Light": {"color": "#E8741C", "glow": 7.0}
+	}
+}

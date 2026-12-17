@@ -1,0 +1,55 @@
+{
+	"Guns": {
+		"prefix": "SM",
+		"required_parts": ["Body"],
+		"optional_parts": ["Magazine", "Slide", "Blade"],
+		"sockets": ["Muzzle", "Sight", "GripR", "GripL"],
+		"max_triangles": 30000,
+		"max_size_cm": [130, 25, 45],
+		"max_materials": 5
+	},
+	"Characters": {
+		"prefix": "SK",
+		"required_parts": ["Body", "ArmR", "ArmL", "FistR", "FistL"],
+		"optional_parts": [],
+		"skeletal_parts": ["Body"],
+		"nanite_parts": ["Body"],
+		"sockets": [],
+		"max_triangles": 80000,
+		"max_size_cm": [140, 100, 220],
+		"max_materials": 10
+	},
+	"Props": {
+		"prefix": "SM",
+		"required_parts": ["Body"],
+		"optional_parts": ["Glow"],
+		"nanite_parts": ["Body", "Glow"],
+		"sockets": [],
+		"max_triangles": 15000,
+		"max_size_cm": [600, 600, 600],
+		"max_materials": 4
+	},
+	"Gear": {
+		"prefix": "SM",
+		"required_parts": ["Body"],
+		"optional_parts": ["Head"],
+		"sockets": [],
+		"max_triangles": 30000,
+		"max_size_cm": [130, 260, 240],
+		"max_materials": 6
+	},
+	"Audio": {
+		"prefix": "A",
+		"required_parts": ["Sound"],
+		"optional_parts": [],
+		"sockets": [],
+		"max_seconds": 12
+	},
+	"Music": {
+		"prefix": "A",
+		"required_parts": ["Sound"],
+		"optional_parts": [],
+		"sockets": [],
+		"max_seconds": 90
+	}
+}

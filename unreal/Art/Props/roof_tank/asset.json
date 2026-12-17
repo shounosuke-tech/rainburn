@@ -1,0 +1,24 @@
+{
+	"materials": {
+		"Shell": {
+			"color": "#4A5658",
+			"metallic": 0.5,
+			"roughness": 0.5,
+			"wear": 0.6,
+			"grime": 0.9,
+			"bump": 1.2
+		},
+		"Dark": {
+			"color": "#1C1A24",
+			"metallic": 0.4,
+			"roughness": 0.5,
+			"wear": 0.6,
+			"grime": 0.4,
+			"bump": 1.0
+		},
+		"Neon": {
+			"color": "#E8433F",
+			"glow": 14
+		}
+	}
+}
