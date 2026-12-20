@@ -2,6 +2,7 @@
 #include "Camera/CameraTypes.h"
 #include "Components/SceneComponent.h"
 #include "CoreMinimal.h"
+#include "RiotCore/GunMotion.h"
 #include "RiotGunView.generated.h"
 
 class UMaterialInterface;
@@ -23,9 +24,11 @@ public:
 	void Place(const FMinimalViewInfo& View, const URiotWeaponComponent& Weapon, double DeltaTime);
 
 private:
-	enum class EMove : uint8 { Fixed, Magazine, Slide, Blade, Flash };
+	enum class EMove : uint8 { Fixed, Magazine, Slide, Blade, Flash, ArmL, ArmR, Shell };
 	// Gun が負なら素手か、技の刀。
 	void Build(int32 Gun);
+	// 体の動きを、銃の揺れに伝える。
+	void AdvanceSway(const FMinimalViewInfo& View, const URiotWeaponComponent& Weapon, double DeltaTime, double Weight);
 	// 手元の腕。素材がまだなければ false。
 	bool AddArm(EMove Move, const TCHAR* Part, const FVector& At);
 	UStaticMeshComponent* AddMesh(EMove Move, UStaticMesh* Mesh, const FVector& At);
@@ -44,7 +47,7 @@ private:
 	UPROPERTY()
 	TObjectPtr<UPointLightComponent> Light;
 
-	struct FPart { EMove Move; FVector At; };
+	struct FPart { EMove Move; FVector At; FQuat Turn; };
 	// Parts と同じ並び
 	TArray<FPart> Layout;
 	// 組み立ててある物の番号。-2 はまだない
@@ -54,4 +57,17 @@ private:
 	// 銃身の線から照準器の線までの高さ (cm)
 	double SightHeight = 0.0;
 	double BladeTurn = 0.0;
+	// 左手の支える所と、それがポンプと一緒に動くか
+	FVector Hold = FVector::ZeroVector;
+	bool bPump = false;
+
+	riot::GunSway Sway;
+	// 最後に見せたリロードの形と、そこへ移った割合
+	riot::ReloadPose Reload;
+	double ReloadShare = 0.0;
+	double LastClock = 0.0;
+	// 右手がボルトへ伸びた割合
+	double CycleHand = 0.0;
+	// 走る構えに戻るまでの残り (秒)
+	double Ready = 0.0;
 };

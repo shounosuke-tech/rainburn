@@ -565,7 +565,7 @@
 		"shoot_sound": "shoot_sniper",
 		"cycle_sound": "bolt",
 		"cycle_delay": 0.45,
-		"cycle_show_time": 0.3,
+		"cycle_show_time": 0.5,
 		"mag_out_sound": "mag_out_rifle",
 		"mag_in_sound": "mag_in_rifle",
 		"rack_sound": "bolt",

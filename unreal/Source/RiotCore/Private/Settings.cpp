@@ -131,6 +131,8 @@ RIOT_READER(FistSettings, RIOT_FIST_FIELDS)
 RIOT_READER(BotSettings, RIOT_BOT_FIELDS)
 RIOT_READER(NetSettings, RIOT_NET_FIELDS)
 RIOT_READER(MusicSettings, RIOT_MUSIC_FIELDS)
+RIOT_READER(SwaySettings, RIOT_SWAY_FIELDS)
+RIOT_READER(GunMotionSettings, RIOT_GUN_MOTION_FIELDS)
 #undef RIOT_READER
 #undef RIOT_NAME
 #undef RIOT_BIND
@@ -151,6 +153,11 @@ void need_reference(const std::map<std::string, T>& all, const std::string& name
 	{
 		errors.push_back(where + ": 「" + name + "」がない");
 	}
+}
+
+void need_size(const std::vector<double>& list, size_t size, const std::string& where, std::vector<std::string>& errors)
+{
+	if (list.size() != size) { errors.push_back(where + ": 数値を " + std::to_string(size) + " 個並べる"); }
 }
 } // namespace
 
@@ -193,7 +200,7 @@ std::string data_fingerprint(const std::map<std::string, std::string>& files)
 const std::vector<std::string>& game_data_files()
 {
 	static const std::vector<std::string> Files = {
-		"player.json", "versus.json", "fists.json", "bot.json", "net.json", "music.json", "weapons.json", "characters.json", "abilities.json"};
+		"player.json", "versus.json", "fists.json", "bot.json", "net.json", "music.json", "gun_motion.json", "weapons.json", "characters.json", "abilities.json"};
 	return Files;
 }
 
@@ -229,6 +236,25 @@ GameData load_game_data(const std::map<std::string, std::string>& files, std::ve
 	read(parsed["bot.json"], "bot", data.bot, errors);
 	read(parsed["net.json"], "net", data.net, errors);
 	read(parsed["music.json"], "music", data.music, errors);
+	Binder motion{parsed["gun_motion.json"], "gun_motion", errors};
+	const Json* sway = motion.need("sway", Json::Type::Object);
+	const Json* guns = motion.need("guns", Json::Type::Object);
+	motion.reject_unknown({"sway", "guns"});
+	if (sway) { read(*sway, "gun_motion.sway", data.sway, errors); }
+	if (guns) { read_all(*guns, "gun_motion.guns", data.gun_motion, errors); }
+	need_size(data.sway.run_pose, 6, "gun_motion.sway.run_pose", errors);
+	need_size(data.sway.slide_pose, 6, "gun_motion.sway.slide_pose", errors);
+	for (const auto& [name, gun] : data.gun_motion)
+	{
+		const std::string where = "gun_motion.guns." + name + ".";
+		need_size(gun.mag_grip, 3, where + "mag_grip", errors);
+		need_size(gun.mag_pull, 3, where + "mag_pull", errors);
+		need_size(gun.bolt_grip, 3, where + "bolt_grip", errors);
+		if (!gun.bolt_turn.empty()) { need_size(gun.bolt_turn, 3, where + "bolt_turn", errors); }
+		need_size(gun.reload_pose, 6, where + "reload_pose", errors);
+		need_size(gun.rack_pose, 6, where + "rack_pose", errors);
+		if (gun.weight <= 0.0) { errors.push_back(where + "weight: 0 より大きくする"); }
+	}
 	read_all(parsed["weapons.json"], "weapons", data.weapons, errors);
 	read_all(parsed["characters.json"], "characters", data.characters, errors);
 	read_all(parsed["abilities.json"], "abilities", data.abilities, errors);
@@ -236,6 +262,7 @@ GameData load_game_data(const std::map<std::string, std::string>& files, std::ve
 	for (const std::string& name : data.versus.weapons)
 	{
 		need_reference(data.weapons, name, "versus.weapons", errors);
+		need_reference(data.gun_motion, name, "gun_motion.guns", errors);
 	}
 	for (const std::string& name : data.versus.characters)
 	{

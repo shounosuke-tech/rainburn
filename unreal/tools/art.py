@@ -363,10 +363,14 @@ def build(kind, asset):
         if len(files) != 1:
             fail("wav は1つだけ置く")
         path = f"{folder}/{contract['prefix']}_{asset}_Sound"
-        Library.delete_asset(path) if Library.does_asset_exist(path) else None
-        sound = import_file(files[0], u.SoundWave)[0]
-        Library.rename_asset(sound.get_path_name(), path)
+        # 同じ場所へ上書きする。消してから名前を変えると、消した物が残っていて失敗し、中身が古いまま印だけが新しくなる。
+        task = u.AssetImportTask()
+        task.filename, task.destination_path, task.destination_name = files[0], folder, path.rsplit("/", 1)[1]
+        task.automated, task.replace_existing, task.save = True, True, False
+        Tools.import_asset_tasks([task])
         sound = Library.load_asset(path)
+        if not task.get_objects() or not isinstance(sound, u.SoundWave):
+            fail(f"{os.path.basename(files[0])}: 取り込めない")
         sound.set_editor_property("looping", recipe.get("loop", False))
         wanted[path] = sound
     else:

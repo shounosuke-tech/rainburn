@@ -304,7 +304,9 @@ Vec3 Bot::follow_path(const BotSenses& senses, const Vec3& to, double dt)
 		path = grid->find_path(senses.feet, to);
 	}
 	while (!path.empty() && flat(path.front() - senses.feet).length() < CornerReached) { path.erase(path.begin()); }
-	return path.empty() ? Vec3{} : flat(path.front() - senses.feet).normalized();
+	// 木箱の上など、歩いて出られない所に乗ったときは、行き先の方へまっすぐ降りる。
+	if (path.empty()) { return grid->is_reachable(senses.feet) ? Vec3{} : flat(to - senses.feet).normalized(); }
+	return flat(path.front() - senses.feet).normalized();
 }
 
 void Bot::walk(const Vec3& direction, bool sprint, BotOrders& orders) const

@@ -27,9 +27,8 @@ constexpr double SwingTime = 0.25;
 constexpr double MuzzleAhead = 0.45;
 constexpr double MuzzleSide = 0.12;
 constexpr double MuzzleDrop = 0.12;
-// リロードのうち、弾倉を抜く音と入れる音を鳴らす進み具合
-constexpr double MagOutAt = 0.15;
-constexpr double MagInAt = 0.55;
+// 1発ずつ込める銃で、込め終わってからポンプを引くまで (秒)。左手が前床へ戻る時間
+constexpr double PumpAfterLoad = 0.14;
 // 他の人の刃の銃の、撃った知らせの間隔に足す余裕 (秒)
 constexpr double RemoteSpinSlack = 0.05;
 // 刃の速さがこれ以下なら、回る音を鳴らさない
@@ -59,6 +58,12 @@ riot::Combat& URiotWeaponComponent::GetCombat()
 		Combat.Emplace(Data());
 	}
 	return *Combat;
+}
+
+const riot::GunMotionSettings* URiotWeaponComponent::GetMotion() const
+{
+	const int32 Gun = GetCombat().loadout.held_gun();
+	return Gun < 0 ? nullptr : &Data().gun_motion.at(Data().versus.weapons[static_cast<size_t>(Gun)]);
 }
 
 ARiotCharacter* URiotWeaponComponent::GetCharacter() const { return CastChecked<ARiotCharacter>(GetOwner()); }
@@ -242,6 +247,7 @@ void URiotWeaponComponent::Shoot(const riot::WeaponSettings& Gun, int32 GunIndex
 		Kick = FMath::Lerp(1.0, Gun.ads_recoil_multiplier, AimAmount);
 		Flash = 1.0;
 		CycleLeft = Gun.cycle_sound.empty() ? -1.0 : Gun.cycle_delay;
+		RackLeft = -1.0;
 		if (!Gun.eject_on_cycle)
 		{
 			EjectCasing(Gun);
@@ -548,7 +554,7 @@ void URiotWeaponComponent::PlayLocalEvents(const riot::CombatEvents& Events)
 	if (Events.drew)
 	{
 		Effects->Play("reload_end");
-		CycleLeft = -1.0;
+		CycleLeft = RackLeft = -1.0;
 	}
 	if (Events.empty)
 	{
@@ -564,10 +570,10 @@ void URiotWeaponComponent::PlayLocalEvents(const riot::CombatEvents& Events)
 	}
 	if (Events.reload_finished)
 	{
-		// 撃ち尽くしてからなら、遊底やレバーを引く音。
+		// 弾倉の銃が遊底を引く音は、手の動きに合わせて UpdateReloadSounds で鳴らす。
 		if (GetCombat().is_reload_from_empty() && !Gun.rack_sound.empty())
 		{
-			Effects->Play(Gun.rack_sound);
+			if (Gun.reload_one_by_one) { RackLeft = PumpAfterLoad; }
 		}
 		else if (Gun.mag_in_sound.empty())
 		{
@@ -588,8 +594,13 @@ void URiotWeaponComponent::UpdateReloadSounds()
 	}
 	if (!Gun.reload_one_by_one && State.is_reloading())
 	{
-		if (Progress >= MagOutAt && LastReloadProgress < MagOutAt) { GetEffects()->Play(Gun.mag_out_sound); }
-		if (Progress >= MagInAt && LastReloadProgress < MagInAt) { GetEffects()->Play(Gun.mag_in_sound); }
+		const riot::GunMotionSettings& Motion = *GetMotion();
+		const bool bEmpty = GetCombat().is_reload_from_empty();
+		const double Before = riot::reload_clock(Motion, LastReloadProgress, bEmpty), Now = riot::reload_clock(Motion, Progress, bEmpty);
+		const auto Passed = [&](riot::ReloadBeat Beat) { return riot::reload_passed(Motion, Beat, Before, Now, bEmpty); };
+		if (Passed(riot::ReloadBeat::MagOut)) { GetEffects()->Play(Gun.mag_out_sound); }
+		if (Passed(riot::ReloadBeat::MagIn)) { GetEffects()->Play(Gun.mag_in_sound); }
+		if (Passed(riot::ReloadBeat::BoltPull)) { GetEffects()->Play(Gun.rack_sound); }
 	}
 	LastReloadProgress = Progress;
 	LastAmmo = State.ammo;
@@ -680,6 +691,15 @@ void URiotWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 			{
 				EjectCasing(Gun);
 			}
+		}
+	}
+	if (RackLeft >= 0.0)
+	{
+		RackLeft -= DeltaTime;
+		if (RackLeft < 0.0)
+		{
+			CycleShow = 1.0;
+			GetEffects()->Play(Gun.rack_sound);
 		}
 	}
 	UpdateReloadSounds();

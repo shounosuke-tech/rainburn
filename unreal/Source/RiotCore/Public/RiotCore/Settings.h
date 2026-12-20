@@ -238,6 +238,61 @@
 	X(double, volume) \
 	X(double, fade_time)
 
+// 手元の銃の見た目の揺れ。長さは cm、角度は度、pose は前、右、上、ピッチ、ヨー、ロール
+#define RIOT_SWAY_FIELDS(X) \
+	X(double, spring_frequency) \
+	X(double, spring_damping) \
+	X(double, step_length_slow) \
+	X(double, step_length_fast) \
+	X(double, bob_forward) \
+	X(double, bob_side) \
+	X(double, bob_up) \
+	X(double, bob_pitch) \
+	X(double, bob_yaw) \
+	X(double, bob_roll) \
+	X(double, step_jolt) \
+	X(double, step_jolt_pitch) \
+	X(double, run_pose_from) \
+	X(std::vector<double>, run_pose) \
+	X(std::vector<double>, slide_pose) \
+	X(double, strafe_roll) \
+	X(double, push) \
+	X(double, push_max) \
+	X(double, push_time) \
+	X(double, turn_lag) \
+	X(double, turn_lag_max) \
+	X(double, turn_shift) \
+	X(double, turn_roll) \
+	X(double, air_lift) \
+	X(double, air_lift_max) \
+	X(double, air_turn) \
+	X(double, land_jolt) \
+	X(double, land_jolt_pitch) \
+	X(double, land_speed_max) \
+	X(double, breath) \
+	X(double, breath_turn) \
+	X(double, breath_rate) \
+	X(double, tremble) \
+	X(double, aim_share) \
+	X(double, crouch_share)
+
+// 銃ごとの重さとリロードの動き。*_at はリロードの中の時刻 (0〜1)。0 ならその動きはない
+#define RIOT_GUN_MOTION_FIELDS(X) \
+	X(double, weight) \
+	X(double, out_at) \
+	X(double, in_at) \
+	X(double, rack_at) \
+	X(double, rack_span) \
+	X(bool, rack_right_hand) \
+	X(std::vector<double>, mag_grip) \
+	X(std::vector<double>, mag_pull) \
+	X(double, mag_tilt) \
+	X(std::vector<double>, bolt_grip) \
+	X(double, bolt_travel) \
+	X(std::vector<double>, bolt_turn) \
+	X(std::vector<double>, reload_pose) \
+	X(std::vector<double>, rack_pose)
+
 namespace riot
 {
 #define RIOT_DECLARE(type, name) type name{};
@@ -291,6 +346,16 @@ struct MusicSettings
 	RIOT_MUSIC_FIELDS(RIOT_DECLARE)
 };
 
+struct SwaySettings
+{
+	RIOT_SWAY_FIELDS(RIOT_DECLARE)
+};
+
+struct GunMotionSettings
+{
+	RIOT_GUN_MOTION_FIELDS(RIOT_DECLARE)
+};
+
 #undef RIOT_DECLARE
 
 struct GameData
@@ -301,6 +366,8 @@ struct GameData
 	BotSettings bot;
 	NetSettings net;
 	MusicSettings music;
+	SwaySettings sway;
+	std::map<std::string, GunMotionSettings> gun_motion;
 	std::map<std::string, WeaponSettings> weapons;
 	std::map<std::string, CharacterSettings> characters;
 	std::map<std::string, AbilitySettings> abilities;

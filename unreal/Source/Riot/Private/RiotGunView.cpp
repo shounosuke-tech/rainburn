@@ -6,8 +6,12 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "RiotArt.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "RiotGunModel.h"
+#include "RiotMovementComponent.h"
 #include "RiotDataSubsystem.h"
+#include "RiotUnits.h"
 #include "RiotUser.h"
 #include "RiotWeaponComponent.h"
 #include "UObject/ConstructorHelpers.h"
@@ -20,7 +24,24 @@ const FLinearColor Glove(0.10f, 0.08f, 0.16f);
 const FVector HipAt(34.0, 13.0, -14.0);
 constexpr double AimAhead = 26.0;
 constexpr double DrawDrop = 28.0;
-constexpr double ReloadDrop = 7.0;
+// 揺れで銃が回る中心。銃床を当てた肩のあたり (銃の原点から)
+const FVector Shoulder(-16.0, 0.0, -5.0);
+// 素手と刀の揺れの重さ
+constexpr double FistWeight = 0.5;
+// 手がリロードの動きへ入る、戻る時間と、ボルトへ伸ばす時間 (秒)
+constexpr double HandBlend = 0.14;
+// 撃つなどした後、走る構えに戻るまで (秒)
+constexpr double ReadyTime = 0.4;
+// 撃った反動で遊底が下がる長さ (cm)
+constexpr double KickSlide = 3.0;
+// 遊底に掛けた手の向き。左手は横から、右手はひじを外へ出してつかむ
+const FRotator LeftOnBolt(25.0, 30.0, 60.0);
+const FRotator RightOnBolt(18.0, 0.0, -20.0);
+// 手が移る途中で、銃をよけてふくらむ長さ (cm)
+const FVector LeftArc(0.0, -5.0, -3.0);
+const FVector RightArc(0.0, 4.0, 1.0);
+// 手の中の散弾の位置
+const FVector ShellInHand(3.5, 0.0, 0.6);
 // gun_kick は元の画面のドット。銃が後ろへ下がる量に読み替える
 constexpr double CmPerKick = 0.3;
 // 組み立てる物の番号。銃は 0 から
@@ -28,6 +49,11 @@ constexpr int32 Fists = -1;
 constexpr int32 Blade = -3;
 // 右手の中の刀の向き
 const FRotator BladeFacing(58.0, -14.0, 0.0);
+
+#if !UE_BUILD_SHIPPING
+// gun_motion.json の調整用。この秒数で1回りするリロードを、弾を使わずに見せ続ける。0 なら切る。
+TAutoConsoleVariable<float> ShowReload(TEXT("riot.ShowReload"), 0.0f, TEXT("手元のリロードを、この秒数で繰り返し見せる (0 で切る)"));
+#endif
 } // namespace
 
 URiotGunView::URiotGunView()
@@ -55,7 +81,7 @@ UStaticMeshComponent* URiotGunView::AddMesh(EMove Move, UStaticMesh* Mesh, const
 	Part->SetRelativeLocation(At);
 	Part->RegisterComponent();
 	Parts.Add(Part);
-	Layout.Add({Move, At});
+	Layout.Add({Move, At, FQuat::Identity});
 	return Part;
 }
 
@@ -64,6 +90,7 @@ void URiotGunView::Add(EMove Move, bool bRound, const FVector& At, const FVector
 	UStaticMeshComponent* Part = AddMesh(Move, bRound ? Cylinder : Cube, At);
 	// 円柱は Z に長い形なので、X へ倒す。SizeCm は倒した後の大きさ。
 	Part->SetRelativeRotation(bRound ? FRotator(90.0, 0.0, 0.0) : FRotator::ZeroRotator);
+	Layout.Last().Turn = Part->GetRelativeRotation().Quaternion();
 	Part->SetRelativeScale3D((bRound ? FVector(SizeCm.Z, SizeCm.Y, SizeCm.X) : SizeCm) / 100.0);
 	UMaterialInstanceDynamic* Look = UMaterialInstanceDynamic::Create(bGlowing ? Glow : Flat, this);
 	Look->SetVectorParameterValue("Color", Color);
@@ -132,16 +159,44 @@ void URiotGunView::Build(int32 Gun)
 		const EMove Move = Part.Move == EGunMove::Magazine ? EMove::Magazine : Part.Move == EGunMove::Slide ? EMove::Slide : Part.Move == EGunMove::Blade ? EMove::Blade : EMove::Fixed;
 		UStaticMeshComponent* Made = AddMesh(Move, Part.Mesh, Part.Place.GetLocation());
 		Made->SetRelativeRotation(Part.Place.GetRotation());
+		Layout.Last().Turn = Part.Place.GetRotation();
 		Made->SetRelativeScale3D(Part.Place.GetScale3D());
 		if (Part.Look) { Made->SetMaterial(0, Part.Look); }
 	}
 	// 腕の素材は、出来上がった銃の握りに合わせてある。仮の銃では手袋の箱にする。
-	if (!Model.bFinished || !AddArm(EMove::Fixed, TEXT("ArmR"), Model.GripR)) { Add(EMove::Fixed, false, Model.GripR, FVector(6, 5.5, 7), Glove); }
-	if (Model.GripL && (!Model.bFinished || !AddArm(Model.bPump ? EMove::Slide : EMove::Fixed, TEXT("ArmL"), *Model.GripL))) { Add(EMove::Fixed, false, *Model.GripL, FVector(8, 7, 4), Glove); }
+	if (!Model.bFinished || !AddArm(EMove::ArmR, TEXT("ArmR"), Model.GripR)) { Add(EMove::ArmR, false, Model.GripR, FVector(6, 5.5, 7), Glove); }
+	if (Model.GripL && (!Model.bFinished || !AddArm(EMove::ArmL, TEXT("ArmL"), *Model.GripL))) { Add(EMove::ArmL, false, *Model.GripL, FVector(8, 7, 4), Glove); }
+	bPump = Model.bPump;
+	Hold = Model.GripL.Get(Model.GripR);
+	// 1発ずつ込める銃で、手に持つ散弾: 殻と、金属の底
+	Add(EMove::Shell, true, ShellInHand, FVector(4.6, 1.9, 1.9), FLinearColor(0.38f, 0.03f, 0.025f));
+	Add(EMove::Shell, true, ShellInHand - FVector(2.6, 0.0, 0.0), FVector(1.2, 2.05, 2.05), FLinearColor(0.55f, 0.38f, 0.12f));
 	SightHeight = Model.SightHeight;
 	const FVector Flash = Model.Muzzle + FVector(5, 0, 0);
 	Add(EMove::Flash, false, Flash, FVector(10, 7, 7), FLinearColor(6.0f, 3.0f, 0.8f), true);
 	Light->SetRelativeLocation(Flash);
+}
+
+void URiotGunView::AdvanceSway(const FMinimalViewInfo& View, const URiotWeaponComponent& Weapon, double DeltaTime, double Weight)
+{
+	const ACharacter* Me = CastChecked<ACharacter>(GetOwner());
+	const riot::GameData& Data = GEngine->GetEngineSubsystem<URiotDataSubsystem>()->Get();
+	const riot::Combat& Combat = Weapon.GetCombat();
+	const bool bBusy = Weapon.Kick > 0.03 || Weapon.Swing > 0.0 || Combat.draw_share() > 0.0 || Combat.loadout.held().is_reloading();
+	Ready = bBusy ? ReadyTime : FMath::Max(Ready - DeltaTime, 0.0);
+	const riot::motion::MoveState& Move = CastChecked<URiotMovementComponent>(Me->GetCharacterMovement())->GetMoveState();
+	riot::SwayInput Input;
+	Input.velocity = RiotUnits::ToCore(FRotator(0.0, View.Rotation.Yaw, 0.0).UnrotateVector(Me->GetVelocity()));
+	// 反動で跳ねた分は、手元の銃の跳ねで別に見せている。
+	const FRotator Aim = Me->GetViewRotation().GetNormalized();
+	Input.yaw = Aim.Yaw;
+	Input.pitch = Aim.Pitch;
+	Input.grounded = Me->GetCharacterMovement()->IsMovingOnGround();
+	Input.sliding = Move.sliding;
+	Input.crouching = Move.crouching;
+	Input.aim = Combat.aim_amount();
+	Input.relax = Ready > 0.0 ? 0.0 : 1.0;
+	Sway.advance(DeltaTime, Data.sway, Data.player.sprint_speed, Weight, Input);
 }
 
 void URiotGunView::Place(const FMinimalViewInfo& View, const URiotWeaponComponent& Weapon, double DeltaTime)
@@ -154,19 +209,64 @@ void URiotGunView::Place(const FMinimalViewInfo& View, const URiotWeaponComponen
 	{
 		Character = Combat.get_character();
 		Build(Wanted);
+		ReloadShare = CycleHand = LastClock = 0.0;
+		Reload = {};
 	}
 	const riot::WeaponState& State = Combat.loadout.held();
 	const riot::WeaponSettings& Gun = State.get_settings();
+	const riot::GunMotionSettings* Motion = Weapon.GetMotion();
 	const double Aim = FMath::SmoothStep(0.0, 1.0, Combat.aim_amount());
-	const double Progress = State.reload_progress();
-	const double Reloading = !State.is_reloading() ? 0.0 : Gun.reload_one_by_one ? 1.0 : FMath::Clamp(FMath::Min(Progress, 1.0 - Progress) / 0.15, 0.0, 1.0);
+	bool bReloading = Motion && State.is_reloading();
+	bool bEmpty = Combat.is_reload_from_empty();
+	double Progress = State.reload_progress();
+#if !UE_BUILD_SHIPPING
+	if (const double Loop = ShowReload.GetValueOnGameThread(); Loop > 0.0 && Motion && !Gun.uses_heat())
+	{
+		bReloading = bEmpty = true;
+		Progress = FMath::Fmod(GetWorld()->GetTimeSeconds() / Loop, 1.0);
+	}
+#endif
 	// スコープをのぞいている間は、手元の銃を隠す。
 	const bool bShown = bFists || !Gun.scope || Combat.aim_amount() < 0.9;
+	const auto Vector = [](const riot::Vec3& V) { return FVector(V.x, V.y, V.z); };
+	const auto Rotator = [](const riot::Vec3& V) { return FRotator(V.x, V.y, V.z); };
 
-	FVector At = FMath::Lerp(HipAt, FVector(AimAhead, 0.0, -SightHeight), Aim * (1.0 - Reloading));
+	AdvanceSway(View, Weapon, DeltaTime, Motion ? Motion->weight : FistWeight);
+	if (bReloading)
+	{
+		const double Clock = riot::reload_clock(*Motion, Progress, bEmpty);
+		Reload = riot::reload_pose(*Motion, Clock, Gun.reload_one_by_one, bEmpty, Gun.slide_lock && State.ammo == 0);
+		// 手の力が銃に伝わる: 抜くと引かれ、差すと押し上げられ、遊底で前後に揺れる。
+		const auto Passed = [&](riot::ReloadBeat Beat) { return riot::reload_passed(*Motion, Beat, LastClock, Clock, bEmpty); };
+		const double Give = 1.0 / Motion->weight;
+		if (Passed(riot::ReloadBeat::MagOut)) { Sway.jolt(riot::Vec3{0.0, 0.0, -28.0} * Give, riot::Vec3{-35.0, 0.0, 25.0} * Give); }
+		if (Passed(riot::ReloadBeat::MagIn)) { Sway.jolt(riot::Vec3{0.0, 0.0, 42.0} * Give, riot::Vec3{55.0, 10.0, -30.0} * Give); }
+		if (Passed(riot::ReloadBeat::Tap)) { Sway.jolt(riot::Vec3{0.0, 0.0, 26.0} * Give, riot::Vec3{30.0, 0.0, -20.0} * Give); }
+		if (Passed(riot::ReloadBeat::BoltPull)) { Sway.jolt(riot::Vec3{-30.0, 0.0, 0.0} * Give, riot::Vec3{20.0, 20.0, 0.0} * Give); }
+		if (Passed(riot::ReloadBeat::BoltRelease)) { Sway.jolt(riot::Vec3{38.0, 0.0, 0.0} * Give, riot::Vec3{-45.0, -10.0, 0.0} * Give); }
+		if (Gun.reload_one_by_one && Clock < LastClock) { Sway.jolt(riot::Vec3{10.0, 0.0, 20.0} * Give, riot::Vec3{25.0, 0.0, -15.0} * Give); }
+		LastClock = Clock;
+	}
+	else
+	{
+		LastClock = 0.0;
+	}
+	// やめたときと込め終わりは、その形のまま元の構えへ戻す。
+	ReloadShare = FMath::FInterpConstantTo(ReloadShare, bReloading ? 1.0 : 0.0, DeltaTime, 1.0 / HandBlend);
+	const double Loading = FMath::SmoothStep(0.0, 1.0, ReloadShare);
+	// のぞき込みは、弾倉の銃ではリロードの終わりまでに戻し、すぐ狙えるようにする。
+	const double Lowered = !bReloading || Gun.reload_one_by_one ? Loading : FMath::Min(Loading, FMath::SmoothStep(0.0, 0.12, 1.0 - Progress));
+
+	const bool bPose = Motion && ReloadShare > 0.0;
+	FVector At = FMath::Lerp(HipAt, FVector(AimAhead, 0.0, -SightHeight), Aim * (1.0 - Lowered));
 	At.X -= Weapon.Kick * Gun.gun_kick * CmPerKick;
-	At.Z -= Combat.draw_share() * DrawDrop + Reloading * ReloadDrop;
-	FRotator Turn(Weapon.Kick * Gun.gun_kick * 0.35 * (1.0 - Aim * 0.8) - Combat.draw_share() * 35.0, 0.0, Reloading * -18.0);
+	At.Z -= Combat.draw_share() * DrawDrop;
+	FRotator Turn(Weapon.Kick * Gun.gun_kick * 0.35 * (1.0 - Aim * 0.8) - Combat.draw_share() * 35.0, 0.0, 0.0);
+	if (bPose)
+	{
+		At += Vector(Reload.gun) * Loading;
+		Turn += Rotator(Reload.gun_turn) * Loading;
+	}
 	if (bFists)
 	{
 		const double Swing = FMath::Sin(Weapon.Swing * UE_DOUBLE_PI);
@@ -180,6 +280,12 @@ void URiotGunView::Place(const FMinimalViewInfo& View, const URiotWeaponComponen
 			Turn = FRotator(-62.0, -55.0, -35.0) * Swing;
 		}
 	}
+	// 揺れは肩を中心に回す。銃口が大きく、手元が小さく動く。
+	FVector Drift = Vector(Sway.offset());
+	const FQuat Tilt = Rotator(Sway.turn()).Quaternion();
+	Drift += Turn.RotateVector(Shoulder - Tilt.RotateVector(Shoulder));
+	At += Drift;
+	Turn = (Turn.Quaternion() * Tilt).Rotator();
 	// 左手で持つときは、手元をまるごと左右に裏返す。
 	const bool bLeft = URiotUser::Get().GetSettings().left_handed;
 	if (bLeft)
@@ -191,29 +297,83 @@ void URiotGunView::Place(const FMinimalViewInfo& View, const URiotWeaponComponen
 	SetWorldLocationAndRotation(View.Location + View.Rotation.RotateVector(At), View.Rotation.Quaternion() * Turn.Quaternion());
 
 	BladeTurn = FMath::Fmod(BladeTurn + State.spin * 2400.0 * DeltaTime, 360.0);
-	// 撃ち尽くすと、遊底が下がったまま止まる。
-	const bool bCycles = !Gun.cycle_sound.empty();
-	const double Slide = bFists ? 0.0 : Gun.slide_lock && State.ammo == 0 ? 1.0 : bCycles ? FMath::Sin(Weapon.CycleShow * UE_DOUBLE_PI) : FMath::Min(Weapon.Kick * 1.5, 1.0);
+	// 遊底: 撃った反動、ポンプやボルト、リロードの終わりに引く動き。撃ち尽くすと下がったまま止まる銃もある。
+	double Back = 0.0, Lift = 0.0;
+	if (Motion)
+	{
+		const bool bCycles = !Gun.cycle_sound.empty();
+		const bool bByHand = bCycles && Motion->rack_right_hand;
+		double Stroke = 0.0;
+		if (bByHand && Weapon.CycleShow > 0.0) { riot::bolt_stroke(*Motion, 1.0 - Weapon.CycleShow, Stroke, Lift); }
+		else if (bCycles) { Stroke = FMath::Sin(Weapon.CycleShow * UE_DOUBLE_PI); }
+		if (bReloading)
+		{
+			Stroke = FMath::Max(Stroke, Reload.bolt_back);
+			Lift = FMath::Max(Lift, Reload.bolt_lift);
+		}
+		const bool bLocked = Gun.slide_lock && State.ammo == 0 && (!bReloading || LastClock < Motion->rack_at);
+		Back = bLocked ? Motion->bolt_travel : FMath::Max(Stroke * Motion->bolt_travel, bCycles ? 0.0 : FMath::Min(Weapon.Kick * 1.5, 1.0) * KickSlide);
+		// 撃つたびに手で動かす銃では、右手が先にボルトへ伸びる。
+		const bool bReach = bByHand && (Weapon.CycleShow > 0.0 || (Weapon.GetCycleLeft() >= 0.0 && Weapon.GetCycleLeft() < HandBlend));
+		CycleHand = FMath::FInterpConstantTo(CycleHand, bReach ? 1.0 : 0.0, DeltaTime, 1.0 / HandBlend);
+	}
+
+	FTransform Arms[2];
+	FTransform Magazine;
+	if (Motion)
+	{
+		const FVector Pulled(-Back, 0.0, 0.0);
+		const FVector Bolt = Vector(riot::turn_about_bolt(*Motion, {Motion->bolt_grip[0], Motion->bolt_grip[1], Motion->bolt_grip[2]}, Lift)) + Pulled;
+		const FVector Clip(Motion->mag_grip[0], Motion->mag_grip[1], Motion->mag_grip[2]);
+		const FQuat ClipTurn = FRotator(Reload.mag_tilt * Loading, 0.0, 0.0).Quaternion();
+		const FVector ClipMove = Vector(Reload.mag) * Loading;
+		const auto Travel = [](const FTransform& From, const FTransform& To, double Share, const FVector& Arc) {
+			return FTransform(FQuat::Slerp(From.GetRotation(), To.GetRotation(), Share), FMath::Lerp(From.GetLocation(), To.GetLocation(), Share) + Arc * FMath::Sin(Share * UE_DOUBLE_PI));
+		};
+		FTransform& Left = Arms[0];
+		Left.SetLocation(Hold + (bPump ? Pulled : FVector::ZeroVector));
+		const double ToClip = Reload.left_to_mag * Loading, ToBolt = Reload.left_to_bolt * Loading;
+		if (ToClip > 0.0) { Left = Travel(Left, FTransform(ClipTurn, Clip + ClipMove + Vector(Reload.left_extra)), ToClip, LeftArc); }
+		if (ToBolt > 0.0) { Left = Travel(Left, FTransform(LeftOnBolt, Bolt), ToBolt, LeftArc); }
+		const double RightToBolt = FMath::Max(Reload.right_to_bolt * Loading, FMath::SmoothStep(0.0, 1.0, CycleHand));
+		Arms[1] = FTransform(FVector::ZeroVector);
+		for (int32 i = 0; i < Layout.Num(); ++i)
+		{
+			if (Layout[i].Move == EMove::ArmR) { Arms[1].SetLocation(Layout[i].At); }
+		}
+		if (RightToBolt > 0.0) { Arms[1] = Travel(Arms[1], FTransform(RightOnBolt, Bolt), RightToBolt, RightArc); }
+		// 弾倉は、持った手を中心に傾く。
+		Magazine = FTransform(ClipTurn, Clip + ClipMove - ClipTurn.RotateVector(Clip));
+	}
 	for (int32 i = 0; i < Parts.Num(); ++i)
 	{
-		FVector Where = Layout[i].At;
+		FTransform Where(Layout[i].At);
 		bool bPartShown = bShown;
 		switch (Layout[i].Move)
 		{
-		case EMove::Magazine:
-			if (State.is_reloading())
+		case EMove::Magazine: Where = Where * Magazine; break;
+		case EMove::Slide:
+			if (Motion && Lift > 0.0)
 			{
-				// 抜いて下へ落とし、下から入れる。
-				const double Out = Progress < 0.5 ? (Progress - 0.15) / 0.15 : (0.7 - Progress) / 0.15;
-				Where.Z -= FMath::Clamp(Out, 0.0, 1.0) * 30.0;
+				Where.SetLocation(Vector(riot::turn_about_bolt(*Motion, {Where.GetLocation().X, Where.GetLocation().Y, Where.GetLocation().Z}, Lift)));
+				Where.SetRotation(FRotator(0.0, 0.0, -Motion->bolt_turn[0] * Lift).Quaternion());
 			}
+			Where.AddToTranslation(FVector(-Back, 0.0, 0.0));
 			break;
-		case EMove::Slide: Where.X -= Slide * (bCycles ? 9.0 : 3.0); break;
-		case EMove::Blade: Parts[i]->SetRelativeRotation(FRotator(BladeTurn, 0.0, 0.0)); break;
+		case EMove::Blade: Where.SetRotation(FRotator(BladeTurn, 0.0, 0.0).Quaternion()); break;
 		case EMove::Flash: bPartShown = bShown && Weapon.Flash > 0.0; break;
+		case EMove::ArmL: Where = Arms[0]; break;
+		case EMove::ArmR: Where = Arms[1]; break;
+		case EMove::Shell:
+			Where = Where * Arms[0];
+			bPartShown = bShown && bReloading && Reload.holds_shell;
+			break;
 		case EMove::Fixed: break;
 		}
-		Parts[i]->SetRelativeLocation(Where);
+		const bool bTurns = Layout[i].Move != EMove::Fixed && Layout[i].Move != EMove::Flash;
+		Parts[i]->SetRelativeLocation(Where.GetLocation());
+		// 箱と円柱は、組んだときの向きに重ねる。
+		if (bTurns && Motion) { Parts[i]->SetRelativeRotation(Where.GetRotation() * Layout[i].Turn); }
 		Parts[i]->SetVisibility(bPartShown);
 	}
 	Light->SetIntensity(static_cast<float>(bFists ? 0.0 : Weapon.Flash * 3000.0));

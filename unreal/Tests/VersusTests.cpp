@@ -202,6 +202,20 @@ TEST(Bot_Roams)
 	}
 }
 
+TEST(Bot_LeavesCrate)
+{
+	// 歩いて降りる道のない木箱の上でも、立ち尽くさずに端から降りる。
+	MapData map;
+	map.shapes = {box({0, 0, -0.25}, {30, 30, 0.5}), box({0, 0, 0.5}, {1, 1, 1})};
+	map.spawns = {{{8, 0, 0}, 0.0}};
+	const NavGrid grid(map, live_data().player.max_step_height);
+	Walker walker(grid, 3);
+	walker.senses.feet = {0, 0, 1};
+	CHECK(!grid.is_reachable(walker.senses.feet));
+	for (double time = 0.0; time < 2.0; time += Step) { walker.step(Step); }
+	CHECK_MSG(walker.senses.feet.length() > 2.0, text(walker.senses.feet));
+}
+
 TEST(Bot_Fights)
 {
 	MapData map;

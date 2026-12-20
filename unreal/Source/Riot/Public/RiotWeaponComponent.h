@@ -4,6 +4,7 @@
 #include "Engine/NetSerialization.h"
 #include "RiotCore/Ballistics.h"
 #include "RiotCore/Combat.h"
+#include "RiotCore/GunMotion.h"
 #include "RiotCore/HitTest.h"
 #include "RiotCore/MoveState.h"
 #include "RiotWeaponComponent.generated.h"
@@ -80,6 +81,11 @@ public:
 	double Swing = 0.0;
 	riot::Melee SwingKind = riot::Melee::None;
 
+	// 次にポンプやボルトが動くまで (秒)。負なら動かない。
+	double GetCycleLeft() const { return CycleLeft; }
+	// 手に持っている銃の、手元の動きの数値。素手なら null。
+	const riot::GunMotionSettings* GetMotion() const;
+
 	// 部屋が知らせてきた当たりの数と、手元で撃った数 (テスト用)。
 	int32 ConfirmedHits = 0;
 	int32 LocalShots = 0;
@@ -131,6 +137,7 @@ private:
 	riot::Recoil Recoil;
 	// ポンプやボルトの音を鳴らすまでの残り (秒)。負なら鳴らさない
 	double CycleLeft = -1.0;
+	double RackLeft = -1.0;
 	double LastReloadProgress = 0.0;
 	int32 LastAmmo = 0;
 	int32 LastSlot = 0;

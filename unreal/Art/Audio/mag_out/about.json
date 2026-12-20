@@ -1,0 +1,7 @@
+{
+	"owner": "",
+	"status": "review",
+	"origin": "自作 (AI が書いた unreal/tools/sound/make.py の計算で合成)。録音や既存の音源は使っていない",
+	"license": "自社",
+	"ai": true
+}

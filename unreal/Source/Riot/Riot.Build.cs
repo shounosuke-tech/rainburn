@@ -6,6 +6,8 @@ public class Riot : ModuleRules
 	public Riot(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+		// ファイルをまとめてコンパイルすると、無名の名前空間の同じ名前がぶつかる。変えた直後は分かれていて通るので、コミット後に初めて失敗する。
+		bUseUnity = false;
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "RiotCore", "SlateCore", "Slate", "OnlineSubsystem" });
 		PrivateDependencyModuleNames.AddRange(new string[] { "OnlineSubsystemUtils", "Sockets", "AssetRegistry", "AnimationCore", "Json", "RHI", "RenderCore" });
 		if (Target.bBuildEditor)
