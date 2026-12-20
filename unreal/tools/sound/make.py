@@ -1,8 +1,7 @@
 """効果音を作る。できた wav は unreal/Art/Audio/<名前>/ に入る。その後に art build Audio/<名前>。
 
-使い方 (リポジトリ直下から。Python は Unreal に付いている物でよい):
-    python -m pip install --target unreal/Saved/dev/python numpy
-    PYTHONPATH=unreal/Saved/dev/python python unreal/tools/sound/make.py [名前…]
+使い方 (numpy の入れ方と、PowerShell での動かし方は docs/UNREAL_SETUP.md の「音を作る人だけ」):
+    PYTHONPATH=unreal/Saved/dev/python <エンジンの Python> unreal/tools/sound/make.py [名前…]
 
 大きさは、Godot 版の同じ名前の音にそろえる (釣り合いは遊んで決めてあるため)。LOUDER で差を付ける。
 """
