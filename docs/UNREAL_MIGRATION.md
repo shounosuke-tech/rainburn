@@ -87,4 +87,5 @@ U-0 から U-7 まで作り終えた。残りは人が確かめること (2台�
 - リポジトリ: 2026-12-18 から、非公開の `rainburn` を `origin` にした。元の公開リポジトリ `game_fps` は `old-public` の名前で残し、push 先を `DISABLED` にしてある。公開側へは送らない
 - 配布する物の名前: 書き出したフォルダと実行ファイルは Riot のまま (窓の題名は RAINBURN)。「Riot」は出さない決まりなので、ストアに出す前に RAINBURN へ変える
 - Steam の App ID を取る時期。外部の人に遊んでもらう前に要る (GDD 12-3)
+- Godot 版を消す時期: U-6 と U-7 の確認が済み、1人用を移すかが決まってから。消しても動くように、Unreal 版から Godot 版のファイルを読む所は 2026-12-29 になくした (音の大きさの基準は `make.py` の `GOAL` に写した。`dev.ps1 golden` だけは Godot 版が要り、なければ止まる)。消すときは `CLAUDE.md`、`docs/ASSETS.md`、`docs/GDD.md` の Godot 版のファイル名と、スキル riot-port-feature も直す
 - 最低動作環境: RTX 3070 の 1440p で目安に収まるのが今の重さ。どこまで下の PC で動かすか

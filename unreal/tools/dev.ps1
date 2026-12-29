@@ -269,6 +269,11 @@ switch ($Command) {
     }
     'golden' {
         $godot = "$Repo\godot\Godot_v4.7.2-stable_win64_console.exe"
+        if (-not (Test-Path $godot)) {
+            # 正解の値は unreal/Tests/golden に凍結してあるので、Godot 版がなくてもテストは通る。
+            Write-Host "golden: Godot 版がない ($godot)。正解の値は作り直せない"
+            exit 1
+        }
         $code = Invoke-Logged 'golden' $godot @('--headless', '--path', "`"$Repo`"", '-s', 'unreal/tools/export_from_godot.gd') 'ERROR|書き出し'
     }
     default { Get-Help $PSCommandPath | Out-Host; $code = 1 }

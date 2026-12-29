@@ -3,17 +3,15 @@
 使い方 (numpy の入れ方と、PowerShell での動かし方は docs/UNREAL_SETUP.md の「音を作る人だけ」):
     PYTHONPATH=unreal/Saved/dev/python <エンジンの Python> unreal/tools/sound/make.py [名前…]
 
-大きさは、Godot 版の同じ名前の音にそろえる (釣り合いは遊んで決めてあるため)。LOUDER で差を付ける。
+大きさは GOAL の値にそろえる。Godot 版の同じ名前の音を測った値で、釣り合いは遊んで決めてある。LOUDER で差を付ける。
+新しい音を足すときは、近い役割の音の値を GOAL に書き、遊んで決める。
 """
-import glob
-import os
 import sys
 
 import numpy as np
 
-from synth import Bench, fade_out, loudness, read_wav, save
+from synth import Bench, fade_out, loudness, save
 
-OLD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "assets", "sounds")
 ORIGIN = "自作 (AI が書いた unreal/tools/sound/make.py の計算で合成)。録音や既存の音源は使っていない"
 LOUDER = {}
 
@@ -428,24 +426,19 @@ SECONDS = {"shoot_handgun": 0.7, "shoot_smg": 0.45, "shoot_rifle": 0.85, "shoot_
 LOOPS = {"spin_loop"}
 # Python の言葉と重なる名前。
 MAKERS = {"break": break_}
-# Godot 版で違う名前だった音。名前だけで探すと、技の「壁」と、弾が壁に当たる音を取り違える。
-RENAMED = {"barrier": os.path.join("abilities", "wall.wav"), "wall": "placeholder_wall.wav"}
-
-
-def original(name):
-    names = [RENAMED[name]] if name in RENAMED else [os.path.join("guns", name + ".wav"), os.path.join("abilities", name + ".wav"), f"placeholder_{name}.wav"]
-    for path in (os.path.join(OLD, n) for n in names):
-        if os.path.exists(path):
-            return read_wav(path)
-    raise SystemExit(f"{name}: 元の音がない")
+# 大きさ (dB、synth.loudness で測る)。2026-12-29 に Godot 版の音を測って写した。Godot 版を消しても作り直せるように、ここに持つ。
+GOAL = {"shoot_handgun": -13.3, "shoot_smg": -14.5, "shoot_rifle": -11.8, "shoot_lmg": -11.8, "shoot_shotgun": -12.1, "shoot_sniper": -10.7, "shoot_laser": -9.1, "shoot_ricochet": -9.3, "shoot_cutter": -14.0, "turret_shot": -16.6,
+        "hit": -10.2, "headshot": -9.8, "down": -8.6, "wall": -17.8, "player_hurt": -15.0, "empty": -21.1, "punch": -20.9, "kick": -21.1, "bounce": -11.7,
+        "mag_out": -16.9, "mag_in": -16.0, "mag_out_rifle": -16.7, "mag_in_rifle": -15.9, "mag_out_lmg": -16.9, "mag_in_lmg": -15.9, "rack_pistol": -15.1, "rack_rifle": -16.1, "bolt": -17.0, "pump": -16.2, "shell_in": -16.7,
+        "reload_start": -18.1, "reload_end": -13.6, "overheat": -8.1, "spin_loop": -16.9,
+        "barrier": -14.1, "break": -7.6, "dash": -9.6, "heal": -12.2, "pulse": -10.4, "ram": -15.2, "slash": -9.1, "ult": -13.3}
 
 
 def main():
     for name in sys.argv[1:] or SECONDS:
         bench = Bench(SECONDS[name], seed=sum(map(ord, name)))
         sound = MAKERS.get(name, globals().get(name))(bench).out
-        old, rate = original(name)
-        goal = loudness(old, rate) + LOUDER.get(name, 0.0)
+        goal = GOAL[name] + LOUDER.get(name, 0.0)
         sound = sound * 10 ** ((goal - loudness(sound, bench.rate)) / 20)
         peak = np.max(np.abs(sound))
         if peak > 0.97:
@@ -460,7 +453,7 @@ def main():
         save("Audio", name, sound, bench.rate, loop, ORIGIN)
         share = np.abs(np.fft.rfft(sound)) ** 2
         f = np.fft.rfftfreq(len(sound), 1 / bench.rate)
-        print(f"{name:15s} 大きさ {loudness(sound, bench.rate):6.1f} dB (元 {goal:6.1f})  頭 {peak:4.2f}  長さ {len(sound) / bench.rate:.2f} 秒 (元 {len(old) / rate:.2f})  重心 {np.sum(f * share) / np.sum(share):5.0f} Hz")
+        print(f"{name:15s} 大きさ {loudness(sound, bench.rate):6.1f} dB (元 {goal:6.1f})  頭 {peak:4.2f}  長さ {len(sound) / bench.rate:.2f} 秒  重心 {np.sum(f * share) / np.sum(share):5.0f} Hz")
 
 
 if __name__ == "__main__":

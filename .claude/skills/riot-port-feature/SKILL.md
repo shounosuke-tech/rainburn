@@ -52,7 +52,7 @@ golden は入力の偏りに注意する。例えば一度も撃っていない�
 | `versus_main.gd` | `RiotGameMode` (部屋だけの決まり)、`RiotMatch` (全員に見せる得点と時間)、`RiotHUD`、`RiotMinimap` | 済み。待合室は未 |
 | `net_*`、`prediction.gd`、`input_queue.gd` | スキル riot-netcode。そのままは移さない | 未 |
 | `ui/*`、`user_settings.gd`、`translations/ui.csv` | `RiotMenuPages.cpp` (Slate)、`RiotCore/UserSettings` と `RiotUser`、`Content/Data/text/ui_*.csv` | 済み。音楽の音量は音楽と一緒に |
-| 音 (`assets/sounds`、`assets/music`) | 新しく作った物は `Art/Audio`、`Art/Music` (スキル riot-asset)。残りは `tools/make_weapon_assets.py` で `/Game/Audio` へ。JSON の `*_sound` は元のファイル名 | 銃、素手、技は済み。音楽は未 |
+| 音 (`assets/sounds`、`assets/music`) | `Art/Audio`、`Art/Music` で作り直す (スキル riot-asset)。JSON の `*_sound` は元のファイル名 (技の壁だけ `barrier`) | 対戦の音と音楽は全部済み (2026-12-29)。Godot 版の wav はもう読まない |
 | `*_view.png`、`toon_figure.gd`、`tools/generate_*.gd` | 移さない。3D で作り直す (スキル riot-visual) | — |
 | 1人用 (`enemy/`、`stage/`、`skill/`) | 対戦の後 | 保留 |
 
