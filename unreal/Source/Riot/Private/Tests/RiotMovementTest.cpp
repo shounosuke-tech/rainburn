@@ -460,12 +460,13 @@ RIOT_MOVEMENT_TEST(FRiotMoveWalls, "Walls")
 	return true;
 }
 
-// 3枚のマップの全部の復活地点で、埋まらず、床に立てるか。
+// 全部のマップの全部の復活地点で、埋まらず、床に立てるか。
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRiotMapSpawns, "Riot.Maps.Spawns", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 bool FRiotMapSpawns::RunTest(const FString& Parameters)
 {
-	for (const FName Name : {FName("alley"), FName("arena"), FName("rooftop")})
+	for (const std::string& Each : GEngine->GetEngineSubsystem<URiotDataSubsystem>()->Get().versus.maps)
 	{
+		const FName Name(UTF8_TO_TCHAR(Each.c_str()));
 		riot::MapData Map;
 		if (!TestTrue(Name.ToString() + TEXT(" を読める"), ARiotMapActor::LoadMap(Name, Map)))
 		{

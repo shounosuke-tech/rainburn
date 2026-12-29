@@ -6,7 +6,7 @@
 |---|---|---|---|---|---|
 | `unreal/Content/Audio/*.uasset` | Godot 版の効果音 42種 (銃、技、当たりの知らせなど) を取り込んだ仮の音。2026-12-29 から、どれも `unreal/Art/Audio` の物に替わり、鳴らない | 自作（AIが書いた Godot 版のスクリプトで合成。元の wav は Godot 版と一緒に消した） | 自社 | あり | なし (`unreal/Art/Audio` に無い音を足したときの仮の音として残す) |
 | `unreal/Content/Data/characters.json`、`abilities.json`、`text/ui_*.csv` | キャラクター6人 (ランナー、ブルーザー、グリッチ、バイパー、メディック、アンドロイド) と技12個の名前、設定、説明文、画面の文章 (日本語、英語)。他の作品のキャラクターを真似していない | 自作（AIが考えた物。Godot 版から引き継いだ） | 自社 | あり | 対戦、メニュー |
-| `unreal/Content/Data/maps/*.json` | 対戦のマップ3枚 (屋台通り、雨の屋上、試験場) の形、復活地点、銃の置き場所 | 自作（AIが書いた Godot 版のスクリプトで組み立て、書き出した） | 自社 | あり | 対戦 |
+| `unreal/Content/Data/maps/*.json` | 対戦のマップ7枚 (屋台通り、雨の屋上、試験場、データセンター、地下鉄の駅、港のコンテナ置き場、高架下の市場) の形、復活地点、銃の置き場所。`dressing/*.json` は同じマップの見た目 (材質の色、小物の置き場所、光) | 自作（最初の3枚は AIが書いた Godot 版のスクリプトで組み立て、書き出した。2026-12-29 に足した4枚は AI が書いたスクリプトで組み立てた） | 自社 | あり | 対戦 |
 | `unreal/Content/Greybox/M_Flat.uasset`、`M_Glow.uasset` | 単色の材質と光る材質 | 自作（AIが書いた `unreal/tools/make_weapon_assets.py` で作成） | 自社 | あり | Unreal 版の仮の銃、体、火花、光の筋 |
 | `unreal/Art/Audio/*`、`unreal/Art/Music/*` (出来上がりは `unreal/Content/Art` の同じ名前) | Unreal 版の銃声と手応えの音19種、弾倉・遊底・ポンプ・ボルト・装填の音11種、技の音8種 (防壁、壊れる、駆け出し、回復、探知、突進、斬る、ULT)、熱くなりすぎた音、刃のうなり (くり返す音)、リロードの始めと終わり、音楽3曲 (題名、待合室と結果、試合) | 自作（AIが書いた `unreal/tools/sound/make.py`、`music.py` の計算で作曲、合成。録音や既存の音源は使っていない） | 自社 | あり | 対戦、題名画面 |
 | （ファイルなし。`unreal/Source/Riot/Private/RiotGunModel.cpp` がゲームの中で組み立てる） | Unreal 版の仮の銃9種と素手 (箱と円柱。手元、他の人の手、床で共通) | 自作（AIが書いたコード） | 自社 | あり | Unreal 版。小銃と素手は `unreal/Art` の物に替わった |

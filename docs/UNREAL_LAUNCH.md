@@ -23,7 +23,7 @@ powershell -File unreal/tools/dev.ps1 start
 | したいこと | 命令 | 補足 |
 |---|---|---|
 | 買った人と同じ始め方で遊ぶ | `start` | 題名画面、設定、キャラクター選び、待合室、Steam の部屋がそろっている |
-| ボットとすぐ試合をする | `play` | 題名画面を飛ばす。マップは `play alley` (屋台通り)、`play rooftop` (雨の屋上)、`play arena` (試験場) |
+| ボットとすぐ試合をする | `play` | 題名画面を飛ばす。マップは `play alley` (屋台通り)、`play rooftop` (雨の屋上)、`play arena` (試験場)、`play datacenter` (データセンター)、`play subway` (地下鉄の駅)、`play docks` (港のコンテナ置き場)、`play market` (高架下の市場) |
 | 銃と技を試す | `range` | 歩く的が並ぶ射撃場。N キーで銃、M キーでキャラクターを替え、K キーで技をすぐ使える |
 | 1台の PC で2人の通信を試す | `host` を打ち、続けて別の窓で `join` | 待合室なしで部屋が立ち、2つ目の窓が入る。窓を切り替えて操作する |
 

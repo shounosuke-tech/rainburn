@@ -186,11 +186,11 @@ TEST(Move_CrouchKeepsLowUnderCeiling)
 
 TEST(Map_Load)
 {
-	for (const char* name : {"alley", "arena", "rooftop"})
+	for (const std::string& name : test::live_data().versus.maps)
 	{
 		MapData map;
 		std::string error;
-		CHECK_MSG(load_map(test::read_file(std::string("Content/Data/maps/") + name + ".json"), map, error), error);
+		CHECK_MSG(load_map(test::read_file("Content/Data/maps/" + name + ".json"), map, error), name + ": " + error);
 		CHECK(map.shapes.size() > 20 && map.spawns.size() >= 8 && !map.guns.empty());
 	}
 	MapData map;

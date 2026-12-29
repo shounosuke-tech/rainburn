@@ -8,7 +8,11 @@
 	"maps": [
 		"alley",
 		"rooftop",
-		"arena"
+		"arena",
+		"datacenter",
+		"subway",
+		"docks",
+		"market"
 	],
 	"characters": [
 		"runner",

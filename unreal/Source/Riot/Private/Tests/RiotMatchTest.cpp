@@ -24,10 +24,10 @@ using namespace RiotRoom;
 IMPLEMENT_COMPLEX_AUTOMATION_TEST(FRiotMatchFull, "Riot.Match.Full", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 void FRiotMatchFull::GetTests(TArray<FString>& Names, TArray<FString>& Commands) const
 {
-	for (const TCHAR* Map : {TEXT("alley"), TEXT("rooftop"), TEXT("arena")})
+	for (const std::string& Map : GEngine->GetEngineSubsystem<URiotDataSubsystem>()->Get().versus.maps)
 	{
-		Names.Add(Map);
-		Commands.Add(Map);
+		Names.Add(UTF8_TO_TCHAR(Map.c_str()));
+		Commands.Add(UTF8_TO_TCHAR(Map.c_str()));
 	}
 }
 bool FRiotMatchFull::RunTest(const FString& Parameters)
