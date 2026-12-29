@@ -57,7 +57,7 @@ cd rainburn
 2. `powershell -File unreal/tools/dev.ps1 check` → 「check: すべて成功」。初回は C++ のビルドに 10 分ほどかかる。失敗したら `unreal/Saved/dev/` の記録を見る (Claude Code に渡せば読んでくれる)
 3. `powershell -File unreal/tools/dev.ps1 start` → 題名画面が出る
 
-ここまでで、遊ぶ、コードを直す、テストする、ができる。
+ここまでで、遊ぶ、コードを直す、テストする、ができる。 2回目からの起動のしかたは [UNREAL_LAUNCH.md](UNREAL_LAUNCH.md)。
 
 ## 6. 音を作る人だけ
 

@@ -10,6 +10,8 @@
 
 初めての PC では [docs/UNREAL_SETUP.md](docs/UNREAL_SETUP.md) の手順で環境を入れる (半日ほど)。
 
+遊ぶだけなら [docs/UNREAL_LAUNCH.md](docs/UNREAL_LAUNCH.md)。`git pull` → `build` → `start` の3つで題名画面が開く。
+
 命令はすべてリポジトリ直下で、`powershell -File unreal/tools/dev.ps1 <命令>` の形で打つ。
 
 | 命令 | すること |
