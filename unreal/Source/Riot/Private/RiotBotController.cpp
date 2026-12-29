@@ -3,9 +3,11 @@
 #include "Engine/World.h"
 #include "RiotBodyComponent.h"
 #include "RiotCharacter.h"
+#include "RiotCloud.h"
 #include "RiotDataSubsystem.h"
 #include "RiotGameMode.h"
 #include "RiotMovementComponent.h"
+#include "RiotProjectile.h"
 #include "RiotUnits.h"
 #include "RiotWeaponComponent.h"
 #include "RiotWorld.h"
@@ -59,19 +61,32 @@ void ARiotBotController::Tick(float DeltaSeconds)
 		if (Other->GetOwner() == Body || !Other->GetOwner()->IsA<ARiotCharacter>() || !Other->IsAlive() || Other->GetProtectedLeft() > 0.0) { continue; }
 		const riot::Pose Pose = Other->CurrentPose();
 		Others.Add(Other);
-		Senses.enemies.push_back({static_cast<int>(Other->GetUniqueID()), Pose.position, Pose.position + riot::Vec3{0.0, 0.0, riot::body_top(Pose.height, Other->Shape) * 0.6}});
+		Senses.enemies.push_back({static_cast<int>(Other->GetUniqueID()), Pose.position, Pose.position + riot::Vec3{0.0, 0.0, riot::body_top(Pose.height, Other->Shape) * 0.6}, RiotUnits::ToCore(Other->GetOwner()->GetVelocity())});
 	}
+	const URiotWorld* Around = GetWorld()->GetSubsystem<URiotWorld>();
 	Senses.is_clear = [&](size_t Index) {
 		const riot::Pose Pose = Others[static_cast<int32>(Index)]->CurrentPose();
 		const FCollisionQueryParams Params(SCENE_QUERY_STAT(RiotBotSight), false, Body);
 		// 胴か頭のどちらかが見えればよい。
 		for (const riot::Vec3& Point : {Senses.enemies[Index].center, Pose.position + riot::Vec3{0.0, 0.0, riot::head_height(Pose.height, Others[static_cast<int32>(Index)]->Shape)}})
 		{
-			if (!GetWorld()->LineTraceTestByChannel(Eye, RiotUnits::ToUnreal(Point), ECC_Visibility, Params)) { return true; }
+			if (!GetWorld()->LineTraceTestByChannel(Eye, RiotUnits::ToUnreal(Point), ECC_Visibility, Params) && !Around->IsSmoked(Eye, RiotUnits::ToUnreal(Point))) { return true; }
 		}
 		return false;
 	};
 	if (const ARiotGameMode* Mode = GetWorld()->GetAuthGameMode<ARiotGameMode>()) { Senses.ammo = Mode->GetAmmoBoxes(); }
+
+	// 人と同じだけ遅れて、転がっている投げ物に気付く。
+	const double Reaction = GEngine->GetEngineSubsystem<URiotDataSubsystem>()->Get().bot.reaction_time;
+	for (const ARiotProjectile* Item : Around->Projectiles)
+	{
+		const riot::ProjectileSettings& Settings = Item->GetFlight().get_settings();
+		if (!Settings.burst_on_hit && Settings.damage > 0 && Item->GetFlight().age > Reaction) { Senses.dangers.push_back({Item->GetFlight().position, Settings.blast_radius}); }
+	}
+	for (const ARiotCloud* Item : Around->Clouds)
+	{
+		if (Item->IsBurning()) { Senses.dangers.push_back({RiotUnits::ToCore(Item->GetActorLocation()), Item->GetRadius()}); }
+	}
 
 	riot::BotOrders Orders = Bot->think(Senses, DeltaSeconds);
 	Orders.combat.view_time = GetWorld()->GetTimeSeconds();

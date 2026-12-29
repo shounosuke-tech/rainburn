@@ -26,6 +26,8 @@ public:
 	// 部屋だけが呼ぶ。Ignored: 置いた人の弾なので減らない。
 	enum class EHurt : uint8 { Ignored, Hit, Broke };
 	EHurt Hurt(int32 Amount, const AActor* Source);
+	// At にいちばん近い、当たりの表面 (中にあれば At)。
+	FVector NearestPoint(const FVector& At) const;
 	bool IsBreakableBy(const AActor* Source) const;
 	// 当たって一瞬白く光る。
 	void ShowHit();

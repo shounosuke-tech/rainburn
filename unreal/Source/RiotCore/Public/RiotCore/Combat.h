@@ -22,6 +22,7 @@ struct CombatInput
 	uint8_t select_presses = 0;
 	uint8_t skill_presses = 0;
 	uint8_t ult_presses = 0;
+	uint8_t throw_presses = 0;
 	// 持ち替える先の枠。-1 ならしまう
 	int select = 0;
 	// 反動を含む上下の向き (ラジアン、上が正) と、画面に映っていた相手の時刻
@@ -32,7 +33,7 @@ struct CombatInput
 	bool same_buttons(const CombatInput& o) const
 	{
 		return fire == o.fire && aim == o.aim && fire_presses == o.fire_presses && reload_presses == o.reload_presses && select_presses == o.select_presses
-			&& skill_presses == o.skill_presses && ult_presses == o.ult_presses;
+			&& skill_presses == o.skill_presses && ult_presses == o.ult_presses && throw_presses == o.throw_presses;
 	}
 };
 
@@ -92,6 +93,8 @@ struct CombatEvents
 	bool reload_started = false;
 	bool reload_finished = false;
 	Melee melee = Melee::None;
+	// 投げた物。projectiles.json の throwables の番号。投げなければ -1
+	int thrown = -1;
 	// 使った技。[スキル, ULT]。使わなければ nullptr
 	std::array<const AbilitySettings*, 2> used{};
 	// 技で戻す体力。heal_full なら満タンまで。部屋だけが使う
@@ -114,7 +117,18 @@ public:
 	// 歩く速さに掛ける倍率 (キャラクターと技)。
 	double speed_scale() const { return get_character_settings().speed_multiplier * abilities.speed_multiplier(); }
 
-	// 最初の銃 (versus.json の一覧の先頭) だけを持つ。技のたまり具合は残る。
+	// 持っている投げ物 (throwables の番号)。最後に拾った物から投げる。
+	static constexpr int PouchLimit = 4;
+	int pouch_count() const { return carried; }
+	int pouch_at(int index) const { return pouch[static_cast<size_t>(index)]; }
+	// 次に投げる物。なければ nullptr。
+	const ProjectileSettings* next_throwable() const;
+	// これ以上持てなければ false。
+	bool take_throwable(int kind);
+	// これまでに投げた数。部屋と参加者の画面で、同じ1発を見分ける番号にする
+	int throw_count() const { return throws; }
+
+	// 最初の銃 (versus.json の一覧の先頭) と最初の投げ物だけを持つ。技のたまり具合は残る。
 	void reset();
 	// 動けない間 (倒れている、試合の後)。押した回数だけ追い付かせ、後でまとめて効かないようにする。続く効果は消える。
 	void ignore(const CombatInput& input, double dt);
@@ -157,13 +171,19 @@ public:
 		ar.value(loadout.current);
 		ar.value(loadout.hand);
 		if (ar.is_loading()) { repair(); }
-		int seen[5] = {seen_fire, seen_reload, seen_select, seen_skill, seen_ult};
+		for (int& item : pouch) { ar.value(item); }
+		ar.value(carried);
+		ar.value(throws);
+		ar.value(throw_left);
+		if (ar.is_loading()) { repair_pouch(); }
+		int seen[6] = {seen_fire, seen_reload, seen_select, seen_skill, seen_ult, seen_throw};
 		for (int& item : seen) { ar.value(item); }
 		seen_fire = static_cast<uint8_t>(seen[0] & 3);
 		seen_reload = static_cast<uint8_t>(seen[1] & 3);
 		seen_select = static_cast<uint8_t>(seen[2] & 3);
 		seen_skill = static_cast<uint8_t>(seen[3] & 3);
 		seen_ult = static_cast<uint8_t>(seen[4] & 3);
+		seen_throw = static_cast<uint8_t>(seen[5] & 3);
 		ar.value(aiming);
 		ar.value(reload_from_empty);
 		ar.value(aim);
@@ -180,6 +200,8 @@ private:
 	bool start_reload();
 	// 届いた番号がおかしければ、最初の銃だけの状態に戻す。
 	void repair();
+	void repair_pouch();
+	void throw_next(CombatEvents& events);
 
 	const GameData* all;
 	int character = 0;
@@ -191,6 +213,12 @@ private:
 	uint8_t seen_select = 0;
 	uint8_t seen_skill = 0;
 	uint8_t seen_ult = 0;
+	uint8_t seen_throw = 0;
+	std::array<int, PouchLimit> pouch{};
+	int carried = 0;
+	int throws = 0;
+	// 次に投げられるまで (秒)
+	double throw_left = 0.0;
 	bool aiming = false;
 	bool reload_from_empty = false;
 	double aim = 0.0;

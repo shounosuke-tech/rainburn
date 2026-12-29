@@ -2,12 +2,15 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Net/UnrealNetwork.h"
+#include "RiotDataSubsystem.h"
 #include "RiotGunModel.h"
+#include "RiotProjectile.h"
 #include "RiotUnits.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -28,6 +31,8 @@ constexpr double BobSpeed = 2.4;
 constexpr double TurnSpeed = 70.0;
 // カメラがこれより近ければ隠す (cm)。倒れた人の目の前に落ちた箱が、画面をふさがないように
 constexpr double HideNear = 80.0;
+// 投げ物は小さいので、床では大きく見せる
+constexpr double ThrowableScale = 2.0;
 const FLinearColor GunColor(FColor(0x4f, 0xb8, 0xa8));
 const FLinearColor AmmoColor(FColor(0xf2, 0xc1, 0x4e));
 } // namespace
@@ -107,6 +112,16 @@ void ARiotPickup::OnRep_Gun()
 			Made->SetCastShadow(false);
 			Made->RegisterComponent();
 		}
+	}
+	else if (IsThrowable())
+	{
+		const std::vector<std::string>& Names = GEngine->GetEngineSubsystem<URiotDataSubsystem>()->Get().throwing.throwables;
+		const size_t Index = static_cast<size_t>(Gun - riot::FloorItem::FirstThrowable);
+		UStaticMesh* Mesh = Index < Names.size() ? ARiotProjectile::MeshOf(ARiotProjectile::KindOf(Names[Index])) : nullptr;
+		const FVector Size = Mesh ? FVector(ThrowableScale) : FVector(0.2);
+		UStaticMeshComponent* Made = FRiotGunModel::Attach({FRiotGunModel::EMove::Fixed, Mesh ? Mesh : LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere")), nullptr, FTransform(FQuat::Identity, FVector::ZeroVector, Size)}, Holder);
+		Made->SetCastShadow(false);
+		Made->RegisterComponent();
 	}
 	else
 	{

@@ -76,11 +76,11 @@ void SerializeInput(FArchive& Ar, riot::motion::MoveInput& Input)
 void SerializeCombatInput(FArchive& Ar, riot::CombatInput& Input)
 {
 	uint8 Presses = (Input.fire_presses & 3) | (Input.reload_presses & 3) << 2 | (Input.select_presses & 3) << 4 | (Input.fire ? 64 : 0) | (Input.aim ? 128 : 0);
-	// 下2ビットが持ち替える先、その上が技を使った回数。
-	uint8 More = static_cast<uint8>(Input.select + 1) | (Input.skill_presses & 3) << 2 | (Input.ult_presses & 3) << 4;
+	// 下2ビットが持ち替える先、その上が技を使った回数と、投げた回数。
+	uint8 More = static_cast<uint8>(Input.select + 1) | (Input.skill_presses & 3) << 2 | (Input.ult_presses & 3) << 4 | (Input.throw_presses & 3) << 6;
 	uint16 Pitch = FRotator::CompressAxisToShort(FMath::RadiansToDegrees(Input.pitch));
 	Ar << Presses;
-	Ar.SerializeBits(&More, 6);
+	Ar << More;
 	Ar << Pitch;
 	SerializeReal(Ar, Input.view_time);
 	if (Ar.IsLoading())
@@ -93,6 +93,7 @@ void SerializeCombatInput(FArchive& Ar, riot::CombatInput& Input)
 		Input.select = (More & 3) - 1;
 		Input.skill_presses = More >> 2 & 3;
 		Input.ult_presses = More >> 4 & 3;
+		Input.throw_presses = More >> 6 & 3;
 		Input.pitch = riot::deg_to_rad(FRotator::NormalizeAxis(FRotator::DecompressAxisFromShort(Pitch)));
 	}
 }

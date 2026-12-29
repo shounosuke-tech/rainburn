@@ -52,7 +52,7 @@ const std::vector<UserSettings::Action>& UserSettings::actions()
 		{"move_forward", "W", false}, {"move_forward_alt", "", true}, {"move_back", "S", false}, {"move_left", "A", false}, {"move_right", "D", false},
 		{"sprint", "LeftShift", false}, {"jump", "SpaceBar", false}, {"jump_alt", "", true}, {"crouch", "LeftControl", false},
 		{"shoot", "LeftMouseButton", false}, {"aim", "RightMouseButton", false}, {"reload", "R", false}, {"interact", "F", false},
-		{"weapon_1", "One", false}, {"weapon_2", "Two", false}, {"holster", "Three", false}, {"skill", "Q", false}, {"ult", "Z", false}};
+		{"weapon_1", "One", false}, {"weapon_2", "Two", false}, {"holster", "Three", false}, {"throw", "G", false}, {"skill", "Q", false}, {"ult", "Z", false}};
 	return All;
 }
 
@@ -151,6 +151,16 @@ UserSettings UserSettings::from_json(std::string_view text)
 		{
 			const Json* key = value->find(action.name);
 			if (key && key->type == Json::Type::String && (key->string.empty() || can_bind(action.name, key->string))) { out.keys[action.name] = key->string; }
+		}
+		// 後から足した操作は、保存した設定にない。初期設定のキーを別の操作が使っていたら、割り当てなしにする。
+		for (const Action& action : actions())
+		{
+			const std::string& mine = out.keys[action.name];
+			if (value->find(action.name) || mine.empty()) { continue; }
+			for (const auto& [other, used] : out.keys)
+			{
+				if (other != action.name && used == mine) { out.keys[action.name].clear(); break; }
+			}
 		}
 	}
 	return out;

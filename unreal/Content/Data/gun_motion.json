@@ -180,6 +180,22 @@
 			"bolt_turn": [],
 			"reload_pose": [-4.0, -4.0, 6.0, 8.0, -6.0, 15.0],
 			"rack_pose": [-1.0, -5.0, 3.0, 5.0, -6.0, -15.0]
+		},
+		"rocket": {
+			"weight": 1.8,
+			"out_at": 0.16,
+			"in_at": 0.68,
+			"rack_at": 0.0,
+			"rack_span": 0.0,
+			"rack_right_hand": false,
+			"mag_grip": [52.0, 0.0, -3.0],
+			"mag_pull": [16.0, 0.0, 0.0],
+			"mag_tilt": 6.0,
+			"bolt_grip": [0.0, 0.0, 0.0],
+			"bolt_travel": 0.0,
+			"bolt_turn": [],
+			"reload_pose": [-14.0, -3.0, 4.0, 12.0, -10.0, 8.0],
+			"rack_pose": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 		}
 	}
 }

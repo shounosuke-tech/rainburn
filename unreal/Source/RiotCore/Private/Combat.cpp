@@ -106,9 +106,48 @@ Combat::Combat(const GameData& data)
 void Combat::reset()
 {
 	loadout.reset(0, start_reserve);
+	carried = 0;
+	const std::vector<std::string>& kinds = all->throwing.throwables;
+	take_throwable(static_cast<int>(std::find(kinds.begin(), kinds.end(), all->throwing.start) - kinds.begin()));
+	throw_left = 0.0;
+	abilities.silence_left = 0.0;
 	aiming = reload_from_empty = false;
 	aim = draw_left = draw_total = melee_cooldown = 0.0;
 	melee_buffer = -1.0;
+}
+
+const ProjectileSettings* Combat::next_throwable() const
+{
+	return carried > 0 ? &all->projectiles.at(all->throwing.throwables[static_cast<size_t>(pouch[static_cast<size_t>(carried - 1)])]) : nullptr;
+}
+
+bool Combat::take_throwable(int kind)
+{
+	if (carried >= std::min(all->throwing.max_carry, PouchLimit) || kind < 0 || kind >= static_cast<int>(all->throwing.throwables.size())) { return false; }
+	pouch[static_cast<size_t>(carried++)] = kind;
+	return true;
+}
+
+void Combat::repair_pouch()
+{
+	carried = std::clamp(carried, 0, PouchLimit);
+	for (int& item : pouch) { item = std::clamp(item, 0, std::max(static_cast<int>(all->throwing.throwables.size()) - 1, 0)); }
+}
+
+void Combat::throw_next(CombatEvents& events)
+{
+	if (carried <= 0 || throw_left > 0.0) { return; }
+	events.thrown = pouch[static_cast<size_t>(--carried)];
+	++throws;
+	// 投げる間は撃てない。手元では、銃を下げて戻す動きになる。
+	throw_left = draw_left = draw_total = all->throwing.throw_time;
+	if (loadout.is_holstered())
+	{
+		melee_cooldown = std::max(melee_cooldown, throw_left);
+		return;
+	}
+	loadout.held().cancel_reload();
+	loadout.held().delay(throw_left);
 }
 
 void Combat::set_character(int index)
@@ -133,6 +172,7 @@ void Combat::see(const CombatInput& input)
 	seen_select = input.select_presses;
 	seen_skill = input.skill_presses;
 	seen_ult = input.ult_presses;
+	seen_throw = input.throw_presses;
 }
 
 void Combat::repair()
@@ -226,6 +266,7 @@ CombatEvents Combat::advance(const CombatInput& input, bool can_aim, bool in_air
 	events.heal += abilities.heal_over_time(dt);
 	const bool pressed = input.fire_presses != seen_fire;
 	const bool reload = input.reload_presses != seen_reload;
+	const bool throwing = can_use && input.throw_presses != seen_throw;
 	if (input.select_presses != seen_select)
 	{
 		// しまった状態でもう一度しまうと、最後に持っていた銃を出す。
@@ -239,6 +280,8 @@ CombatEvents Combat::advance(const CombatInput& input, bool can_aim, bool in_air
 	see(input);
 
 	draw_left = std::max(draw_left - dt, 0.0);
+	throw_left = std::max(throw_left - dt, 0.0);
+	if (throwing) { throw_next(events); }
 	aiming = input.aim && can_aim && !loadout.is_holstered();
 	const double step = dt / loadout.held().get_settings().ads_time;
 	aim = aiming ? std::min(aim + step, 1.0) : std::max(aim - step, 0.0);
@@ -292,6 +335,11 @@ uint16_t Combat::digest() const
 	add(character);
 	add(abilities.skill_uses);
 	add(abilities.ult_uses);
+	// 部屋だけが決める妨害と、拾った投げ物。違えば、部屋の状態が届く。
+	add(abilities.is_silenced());
+	add(throws);
+	add(carried);
+	for (int i = 0; i < carried; ++i) { add(pouch_at(i)); }
 	add(abilities.is_active(AbilitySlot::Skill));
 	add(abilities.is_active(AbilitySlot::Ult));
 	for (const auto& slot : loadout.slots)

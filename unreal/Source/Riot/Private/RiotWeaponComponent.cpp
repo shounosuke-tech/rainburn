@@ -12,6 +12,7 @@
 #include "RiotEffects.h"
 #include "RiotGameMode.h"
 #include "RiotMovementComponent.h"
+#include "RiotProjectile.h"
 #include "RiotUnits.h"
 #include "RiotUser.h"
 #include "RiotWorld.h"
@@ -85,6 +86,10 @@ riot::CombatEvents URiotWeaponComponent::AdvanceMove(double DeltaTime, const rio
 	{
 		Shoot(State.loadout.held().get_settings(), State.loadout.held_gun(), Eye, Aim, Input.view_time);
 	}
+	if (Events.thrown >= 0)
+	{
+		Throw(Events.thrown, Eye, Aim);
+	}
 	if (Events.melee != riot::Melee::None)
 	{
 		SwingFists(Events.melee, Eye, Aim, Input.view_time);
@@ -103,6 +108,46 @@ riot::CombatEvents URiotWeaponComponent::AdvanceMove(double DeltaTime, const rio
 		PlayLocalEvents(Events);
 	}
 	return Events;
+}
+
+void URiotWeaponComponent::Throw(int32 Thrown, const riot::Vec3& Eye, const riot::Vec3& Aim)
+{
+	// 投げた数の奇数の番号。銃から撃った弾は偶数 (LaunchFrom)。
+	const int32 Id = GetCombat().throw_count() << 1 | 1;
+	const uint8 Kind = ARiotProjectile::KindOf(Data().throwing.throwables[static_cast<size_t>(Thrown)]);
+	if (IsLocal())
+	{
+		Swing = 1.0;
+		SwingKind = riot::Melee::Punch;
+	}
+	ARiotProjectile::Launch(*GetCharacter(), Kind, Id, Eye, Aim);
+	if (GetOwner()->HasAuthority())
+	{
+		GetCharacter()->GetBody()->EndProtection();
+		MulticastThrow(Kind, Id, RiotUnits::ToUnreal(Eye), RiotUnits::DirectionToUnreal(Aim));
+	}
+}
+
+void URiotWeaponComponent::LaunchFrom(const riot::WeaponSettings& Gun, int32 Shot, double AimAmount, const riot::Vec3& Eye, const riot::Vec3& Aim)
+{
+	const riot::Vec3 Way = riot::ballistics::spread_direction(Aim, riot::ballistics::spread_at(Gun, AimAmount), riot::ballistics::seed_for(Shot, 0));
+	ARiotProjectile::Launch(*GetCharacter(), ARiotProjectile::KindOf(Gun.projectile), Shot << 1, Eye, Way);
+}
+
+void URiotWeaponComponent::MulticastThrow_Implementation(uint8 Kind, int32 Id, FVector_NetQuantize10 Eye, FVector_NetQuantizeNormal Aim)
+{
+	if (IsLocal())
+	{
+		return;
+	}
+	GetCharacter()->GetBody()->ShowSwing(false);
+	// 部屋では、本物がもう飛んでいる。
+	if (!GetOwner()->HasAuthority()) { ARiotProjectile::Launch(*GetCharacter(), Kind, Id, RiotUnits::ToCore(Eye), RiotUnits::DirectionToCore(Aim)); }
+}
+
+void URiotWeaponComponent::MulticastBurst_Implementation(uint8 Kind, int32 Id, FVector_NetQuantize10 At)
+{
+	ARiotProjectile::ShowBurst(*GetCharacter(), Kind, Id, At);
 }
 
 void URiotWeaponComponent::UseAbility(const riot::AbilitySettings& Ability, riot::AbilitySlot Slot, double Yaw)
@@ -253,12 +298,19 @@ void URiotWeaponComponent::Shoot(const riot::WeaponSettings& Gun, int32 GunIndex
 			EjectCasing(Gun);
 		}
 	}
+	const bool bFlies = !Gun.projectile.empty();
+	if (bFlies) { LaunchFrom(Gun, Shot, AimAmount, Eye, Aim); }
 	if (!GetOwner()->HasAuthority())
 	{
 		return;
 	}
 	GetCharacter()->GetBody()->EndProtection();
 	MulticastShot(static_cast<uint8>(GunIndex), Shot, static_cast<uint8>(FMath::RoundToInt(AimAmount * 255.0)), RiotUnits::ToUnreal(Eye), RiotUnits::DirectionToUnreal(Aim));
+	if (bFlies)
+	{
+		// 当たりは、飛んでいる弾が決める。
+		return;
+	}
 
 	const double Time = riot::rewind_time(ViewTime, GetWorld()->GetTimeSeconds(), Data().net.max_rewind);
 	const double Spread = riot::ballistics::spread_at(Gun, AimAmount);
@@ -443,6 +495,10 @@ void URiotWeaponComponent::ShowShot(const riot::WeaponSettings& Gun, int32 Shot,
 	{
 		Effects->PlayAt(Gun.shoot_sound, RiotUnits::ToUnreal(Eye));
 	}
+	if (!Gun.projectile.empty())
+	{
+		return;
+	}
 	const double Spread = riot::ballistics::spread_at(Gun, AimAmount);
 	const double Now = GetWorld()->GetTimeSeconds();
 	const auto Find = [&](const riot::Vec3& From, const riot::Vec3& To, bool) { return Resolve(From, To, false, Now); };
@@ -497,7 +553,7 @@ void URiotWeaponComponent::ShowShot(const riot::WeaponSettings& Gun, int32 Shot,
 void URiotWeaponComponent::EjectCasing(const riot::WeaponSettings& Gun)
 {
 	// 熱で撃つ銃と未来の銃 (光の筋、刃) は薬莢を出さない。
-	if (Gun.uses_heat() || Gun.uses_spin() || Gun.show_beam)
+	if (Gun.uses_heat() || Gun.uses_spin() || Gun.show_beam || !Gun.projectile.empty())
 	{
 		return;
 	}
@@ -530,6 +586,7 @@ void URiotWeaponComponent::MulticastShot_Implementation(uint8 GunIndex, int32 Sh
 	}
 	const riot::WeaponSettings& Gun = Data().weapons.at(Names[GunIndex]);
 	ShowShot(Gun, Shot, AimAmount / 255.0, RiotUnits::ToCore(Eye), RiotUnits::DirectionToCore(Aim));
+	if (!Gun.projectile.empty() && !GetOwner()->HasAuthority()) { LaunchFrom(Gun, Shot, AimAmount / 255.0, RiotUnits::ToCore(Eye), RiotUnits::DirectionToCore(Aim)); }
 	if (Gun.uses_spin())
 	{
 		// 次の知らせが、刃の止まった時の連射の間隔より遅れたら、押すのをやめたとみなす。

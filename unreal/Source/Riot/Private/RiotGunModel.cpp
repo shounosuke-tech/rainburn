@@ -33,6 +33,7 @@ const FGunLook Looks[] = {
 	{TEXT("ricochet"), 24, 8, 6, 8, 5, FVector(6, 6, 8), 8, 0, TEXT("E86BB0")},
 	{TEXT("cutter"), 32, 7, 6, 4, 3, FVector(8, 5, 10), 2, 12, TEXT("F2C14E")},
 	{TEXT("lmg"), 44, 9, 6, 26, 2.8, FVector(14, 9, 13), 10, 20, TEXT("5B6348")},
+	{TEXT("rocket"), 70, 9, 9, 6, 11, FVector(0, 0, 0), 0, 24, TEXT("C8622A")},
 };
 const FLinearColor Metal(0.035f, 0.04f, 0.055f);
 

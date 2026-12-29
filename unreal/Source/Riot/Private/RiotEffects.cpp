@@ -1,4 +1,5 @@
 #include "RiotEffects.h"
+#include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
@@ -7,6 +8,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "RiotArt.h"
 #include "RiotDataSubsystem.h"
+#include "RiotProjectile.h"
 #include "RiotUnits.h"
 #include "RiotUser.h"
 #include "Sound/SoundAttenuation.h"
@@ -14,7 +16,11 @@
 
 namespace
 {
-constexpr int32 MaxParts = 256;
+constexpr int32 MaxParts = 400;
+constexpr int32 MaxLights = 6;
+constexpr double ShineTime = 0.35;
+// 破裂の大きさがこれより小さくても、どこで起きたか分かるだけは散らす (m)
+constexpr double SmallestBurst = 1.2;
 } // namespace
 
 void URiotEffects::OnWorldBeginPlay(UWorld& InWorld)
@@ -43,6 +49,11 @@ void URiotEffects::OnWorldBeginPlay(UWorld& InWorld)
 	for (const auto& [Name, Ability] : Data.abilities)
 	{
 		for (const std::string* Sound : {&Ability.use_sound, &Ability.break_sound, &Ability.turret_sound}) { FindSound(*Sound); }
+	}
+	for (const auto& [Name, Projectile] : Data.projectiles)
+	{
+		for (const std::string* Sound : {&Projectile.launch_sound, &Projectile.bounce_sound, &Projectile.burst_sound, &Projectile.cloud_sound}) { FindSound(*Sound); }
+		Shells.Add(ARiotProjectile::MeshOf(ARiotProjectile::KindOf(Name)));
 	}
 	for (const char* Name : {"punch", "kick", "hit", "headshot", "down", "wall", "empty", "reload_start", "reload_end", "player_hurt"})
 	{
@@ -117,8 +128,75 @@ URiotEffects::FBit& URiotEffects::Emit(const FTransform& Place, const FLinearCol
 	return Bit;
 }
 
+void URiotEffects::Shine(const FVector& At, const FLinearColor& Color, double Power, double RadiusCm)
+{
+	int32 Index = Flashes.IndexOfByPredicate([](const FFlash& Item) { return Item.Left <= 0.0; });
+	if (Index == INDEX_NONE && Lights.Num() >= MaxLights) { return; }
+	if (Index == INDEX_NONE)
+	{
+		UPointLightComponent* Made = NewObject<UPointLightComponent>(Holder);
+		Made->SetIntensityUnits(ELightUnits::Candelas);
+		Made->SetCastShadows(false);
+		Made->RegisterComponent();
+		Index = Lights.Add(Made);
+		Flashes.AddDefaulted();
+	}
+	Flashes[Index] = {ShineTime, Power};
+	Lights[Index]->SetWorldLocation(At);
+	Lights[Index]->SetLightColor(Color);
+	Lights[Index]->SetAttenuationRadius(static_cast<float>(RadiusCm));
+	Lights[Index]->SetIntensity(static_cast<float>(Power));
+	Lights[Index]->SetVisibility(true);
+}
+
+void URiotEffects::Puff(const FVector& At, const FVector& Velocity, double SizeMeters, const FLinearColor& Color, double Seconds)
+{
+	if (Holder) { Emit(FTransform(FMath::VRand().Rotation(), At, FVector(SizeMeters)), Color, Seconds).Velocity = Velocity; }
+}
+
+void URiotEffects::Burst(const riot::ProjectileSettings& Projectile, const FVector& At)
+{
+	if (!Holder)
+	{
+		return;
+	}
+	PlayAt(Projectile.burst_sound, At);
+	const FLinearColor Color(FColor::FromHex(UTF8_TO_TCHAR(Projectile.color.c_str())));
+	if (Projectile.damage <= 0)
+	{
+		// 煙だけの物は、光らせない。
+		for (int32 i = 0; i < 12; ++i) { Puff(At, FMath::VRand() * 220.0, 0.3, Color * 0.5f, 0.5); }
+		return;
+	}
+	const double Radius = FMath::Max(Projectile.blast_radius, SmallestBurst), Cm = Radius * RiotUnits::CmPerMeter;
+	Shine(At, Color, 60.0 * Radius, Cm * 3.0);
+	// 中心の火の玉。白に近い色から外へ、その弾の色になる。
+	for (int32 i = 0; i < 26; ++i)
+	{
+		const double Out = FMath::FRand();
+		Puff(At + FMath::VRand() * Cm * 0.3 * Out, FMath::VRand() * Cm * 0.5, Radius * FMath::FRandRange(0.08, 0.2), FMath::Lerp(FLinearColor(1.0f, 0.75f, 0.35f), Color, static_cast<float>(FMath::Sqrt(Out))) * 1.3f, FMath::FRandRange(0.18, 0.4));
+	}
+	// 爆風の届く所まで飛ぶ破片
+	for (int32 i = 0; i < 28; ++i)
+	{
+		const double Seconds = FMath::FRandRange(0.3, 0.55);
+		FVector Way = FMath::VRand();
+		Way.Z = FMath::Abs(Way.Z);
+		FBit& Bit = Emit(FTransform(Way.Rotation(), At, FVector(FMath::FRandRange(0.04, 0.1))), Color * 3.0f, Seconds);
+		Bit.Velocity = Way * Cm / Seconds;
+		Bit.Gravity = 600.0;
+	}
+}
+
 void URiotEffects::Tick(float DeltaTime)
 {
+	for (int32 i = 0; i < Flashes.Num(); ++i)
+	{
+		if (Flashes[i].Left <= 0.0) { continue; }
+		Flashes[i].Left -= DeltaTime;
+		Lights[i]->SetIntensity(static_cast<float>(Flashes[i].Power * FMath::Square(FMath::Max(Flashes[i].Left, 0.0) / ShineTime)));
+		Lights[i]->SetVisibility(Flashes[i].Left > 0.0);
+	}
 	for (int32 i = Bits.Num() - 1; i >= 0; --i)
 	{
 		FBit& Bit = Bits[i];

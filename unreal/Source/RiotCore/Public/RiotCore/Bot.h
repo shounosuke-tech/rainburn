@@ -50,6 +50,15 @@ struct BotEnemy
 	Vec3 feet;
 	// 狙う点 (胴の真ん中)
 	Vec3 center;
+	// 動いている速度 (m/s)。飛ぶ弾で先を狙うのに使う
+	Vec3 velocity;
+};
+
+// 近づいてはいけない所: 転がっている投げ物の爆風、燃えている床
+struct BotDanger
+{
+	Vec3 pos;
+	double radius = 0.0;
 };
 
 // ボットに見える世界。位置は m、角度はラジアン。
@@ -70,6 +79,7 @@ struct BotSenses
 	std::function<bool(size_t)> is_clear;
 	// 落ちている弾の箱の場所
 	std::vector<Vec3> ammo;
+	std::vector<BotDanger> dangers;
 };
 
 struct BotOrders
@@ -108,6 +118,12 @@ private:
 	// この場面で、その技を使いたいか。
 	bool wants(const BotSenses& senses, const BotEnemy* seen, const AbilitySettings& ability) const;
 	double reach_of(const Combat& combat) const;
+	// 手の銃が飛ぶ弾を撃つなら、その弾。
+	const ProjectileSettings* launched_by(const WeaponState& gun) const;
+	// 爆風が自分に届く近さなら、もう1つの銃に替える。
+	void choose_gun(const BotSenses& senses, const BotEnemy* seen);
+	void throw_things(const BotSenses& senses, const BotEnemy* seen, double dt, BotOrders& orders);
+	void avoid_dangers(const BotSenses& senses, BotOrders& orders) const;
 	void check_stuck(const BotSenses& senses, double dt, BotOrders& orders);
 
 	const GameData* data;
@@ -119,6 +135,7 @@ private:
 	double path_wait = 0.0;
 	double roam_left = 0.0;
 	double stuck_time = 0.0;
+	double throw_wait = 0.0;
 	// 押した回数 (CombatInput と同じ下2ビット)
 	CombatInput presses;
 };

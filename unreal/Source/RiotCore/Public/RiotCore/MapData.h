@@ -19,6 +19,7 @@ struct MapShape
 	Vec3 size;    // 前、右、上の長さ
 };
 struct MapSpawn { Vec3 pos; double yaw = 0.0; }; // 足元。yaw はラジアン
+// gun は銃か投げ物の名前
 struct MapGun { std::string gun; Vec3 pos; };
 struct MapData
 {

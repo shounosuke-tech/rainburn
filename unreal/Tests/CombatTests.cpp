@@ -184,7 +184,8 @@ TEST(Combat_SerializeAndReplay)
 			}
 			shots += a.advance(input_at(i), true, false, Step).fired;
 		}
-		CHECK_MSG(shots > 5, "撃っていない: " + live_data().versus.weapons[static_cast<size_t>(index)]);
+		// 1発ごとに込める銃は、数が少ない。
+		CHECK_MSG(shots > (live_data().weapons.at(live_data().versus.weapons[static_cast<size_t>(index)]).magazine_size > 1 ? 5 : 2), "撃っていない: " + live_data().versus.weapons[static_cast<size_t>(index)]);
 	}
 	// 壊れた番号が届いても、撃てる状態に戻る。
 	Combat broken(live_data());

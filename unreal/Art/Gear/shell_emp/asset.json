@@ -1,0 +1,27 @@
+{
+	"materials": {
+		"Shell": {
+			"color": "#2F3850",
+			"roughness": 0.55,
+			"wear": 0.55,
+			"wear_color": "#8FA0C4",
+			"wear_metal": 0.0,
+			"grime": 0.4,
+			"bump": 0.8
+		},
+		"Metal": {
+			"color": "#4A4954",
+			"metallic": 0.7,
+			"roughness": 0.45,
+			"wear": 0.6,
+			"wear_color": "#A6A7B0",
+			"grime": 0.35,
+			"bump": 0.7
+		},
+		"Light": {
+			"color": "#5FD8FF",
+			"glow": 8.0
+		}
+	},
+	"sockets": {}
+}

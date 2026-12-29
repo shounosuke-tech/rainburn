@@ -55,3 +55,4 @@ unreal/Content/Art/<種類>/<名前>/     出来上がり。art build が作る�
 | `cut` の後に穴の中の色が違う | くり抜く側の形の材質が、穴の内側に付く |
 | 画面なしの Python で撮ると形が写らない | 撮影はゲームとして起動する `ARiotArtStage` で行う。Python の SceneCapture に戻さない |
 | `build` が材質の名前で止まる | ファイルの中の材質の名前と、`asset.json` の `materials` が違う |
+| `lathe` の形に材質の名前が効かない | `tools/art.py` の `lathe` は、渡した材質を使わず、いつも1つ目の材質になる。`Art/Guns/rocket/build.py` の `turned()` のように作った後で塗り直す |

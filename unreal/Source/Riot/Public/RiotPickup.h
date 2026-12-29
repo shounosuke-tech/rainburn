@@ -20,7 +20,8 @@ public:
 	// 部屋だけが呼ぶ。出した直後と、変わるたびに。
 	void Match(const riot::FloorItem& Item);
 	bool IsAvailable() const { return bAvailable; }
-	bool IsGun() const { return Gun != riot::FloorItem::AmmoBox; }
+	bool IsGun() const { return Gun >= 0 && Gun < riot::FloorItem::FirstThrowable; }
+	bool IsThrowable() const { return Gun >= riot::FloorItem::FirstThrowable; }
 	int32 GetGun() const { return Gun; }
 	// F の案内を、参加者の画面でも同じ決まりで決めるための形。
 	riot::FloorItem AsItem() const;

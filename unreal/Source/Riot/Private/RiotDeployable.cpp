@@ -155,6 +155,13 @@ void ARiotDeployable::Build()
 	}
 }
 
+FVector ARiotDeployable::NearestPoint(const FVector& At) const
+{
+	const FTransform& Place = Solid->GetComponentTransform();
+	const FVector Half = Solid->GetUnscaledBoxExtent(), Inside = Place.InverseTransformPosition(At);
+	return Place.TransformPosition(FVector(FMath::Clamp(Inside.X, -Half.X, Half.X), FMath::Clamp(Inside.Y, -Half.Y, Half.Y), FMath::Clamp(Inside.Z, -Half.Z, Half.Z)));
+}
+
 bool ARiotDeployable::IsBreakableBy(const AActor* Source) const { return Source != Placer && Health > 0; }
 
 ARiotDeployable::EHurt ARiotDeployable::Hurt(int32 Amount, const AActor* Source)
@@ -208,7 +215,7 @@ URiotBodyComponent* ARiotDeployable::FindTarget() const
 		if (Body->GetOwner() == Placer || !Body->IsAlive() || Body->GetProtectedLeft() > 0.0) { continue; }
 		const FVector To = Body->GetOwner()->GetActorLocation();
 		const double Distance = FVector::Dist(From, To);
-		if (Distance > Nearest || GetWorld()->LineTraceTestByChannel(From, To, ECC_Visibility, Params)) { continue; }
+		if (Distance > Nearest || GetWorld()->GetSubsystem<URiotWorld>()->IsSmoked(From, To) || GetWorld()->LineTraceTestByChannel(From, To, ECC_Visibility, Params)) { continue; }
 		Nearest = Distance;
 		Best = Body;
 	}

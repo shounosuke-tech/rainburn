@@ -230,6 +230,51 @@
 	X(double, simulated_latency) \
 	X(int, steam_app_id)
 
+// 飛ぶ弾 (ロケット、投げ物)。使わない部品は 0。lift は狙った向きから上へ足す角度、fuse は破裂するまでの時間、
+// self_damage は投げた本人への倍率、thing_damage は壁と砲台への威力、silence_time は技を使えなくする時間。
+// cloud_* は破裂した所に残る煙や炎。bot_use は ProjectileUse
+#define RIOT_PROJECTILE_FIELDS(X) \
+	X(std::string, name_key) \
+	X(double, speed) \
+	X(double, lift) \
+	X(double, gravity) \
+	X(double, radius) \
+	X(double, fuse) \
+	X(bool, burst_on_hit) \
+	X(double, bounce) \
+	X(double, slide) \
+	X(int, damage) \
+	X(double, blast_radius) \
+	X(double, blast_full) \
+	X(double, blast_edge) \
+	X(double, blast_push) \
+	X(double, self_damage) \
+	X(int, thing_damage) \
+	X(double, silence_time) \
+	X(double, cloud_time) \
+	X(double, cloud_radius) \
+	X(bool, cloud_blocks_sight) \
+	X(int, cloud_damage) \
+	X(double, cloud_interval) \
+	X(std::string, launch_sound) \
+	X(std::string, bounce_sound) \
+	X(std::string, burst_sound) \
+	X(std::string, cloud_sound) \
+	X(std::string, color) \
+	X(int, bot_use)
+
+// 投げ物の持ち方と、ボットの使い方
+#define RIOT_THROW_FIELDS(X) \
+	X(std::vector<std::string>, throwables) \
+	X(std::string, start) \
+	X(int, max_carry) \
+	X(double, throw_time) \
+	X(double, bot_interval) \
+	X(double, bot_min_distance) \
+	X(double, bot_max_distance) \
+	X(double, bot_cover_health) \
+	X(double, bot_smoke_sight)
+
 // 音楽。名前は Art/Music のフォルダ。volume は設定の音量に掛ける
 #define RIOT_MUSIC_FIELDS(X) \
 	X(std::string, title) \
@@ -305,6 +350,9 @@ struct WeaponSettings
 {
 	RIOT_WEAPON_FIELDS(RIOT_DECLARE)
 
+	// 飛ぶ弾を撃つ銃なら、その弾の名前。weapons.json ではなく、projectiles.json の guns から入る
+	std::string projectile;
+
 	// 弾を使わず、熱で撃てる回数を決める銃
 	bool uses_heat() const { return heat_per_shot > 0.0; }
 	// 刃の回る速さで連射が変わる銃
@@ -341,6 +389,19 @@ struct NetSettings
 	RIOT_NET_FIELDS(RIOT_DECLARE)
 };
 
+// ボットが投げる場面: 投げない、隠れた相手を追い出す、撃ち合いの相手の技を止める、体力が減ったら間を隠す
+enum class ProjectileUse { None, Flush, Jam, Cover };
+
+struct ProjectileSettings
+{
+	RIOT_PROJECTILE_FIELDS(RIOT_DECLARE)
+};
+
+struct ThrowSettings
+{
+	RIOT_THROW_FIELDS(RIOT_DECLARE)
+};
+
 struct MusicSettings
 {
 	RIOT_MUSIC_FIELDS(RIOT_DECLARE)
@@ -367,6 +428,8 @@ struct GameData
 	NetSettings net;
 	MusicSettings music;
 	SwaySettings sway;
+	ThrowSettings throwing;
+	std::map<std::string, ProjectileSettings> projectiles;
 	std::map<std::string, GunMotionSettings> gun_motion;
 	std::map<std::string, WeaponSettings> weapons;
 	std::map<std::string, CharacterSettings> characters;

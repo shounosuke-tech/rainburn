@@ -27,6 +27,10 @@ private:
 	void Words(const FText& Text, double X, double Y, int32 Size, const FLinearColor& Color, double Align = 0.0);
 	void DrawSights(const URiotWeaponComponent& Weapon);
 	void DrawGun(const URiotWeaponComponent& Weapon);
+	// 持っている投げ物。次に投げる物を下に出す。
+	void DrawThrowables(const URiotWeaponComponent& Weapon);
+	// 煙の中にいる間は、周りを灰色で覆う。
+	void DrawSmoke();
 	void DrawAbilities(const URiotWeaponComponent& Weapon);
 	void DrawHealth(const ARiotCharacter& Character);
 	void DrawMatch(const ARiotGameState& Match, const ARiotCharacter& Character);

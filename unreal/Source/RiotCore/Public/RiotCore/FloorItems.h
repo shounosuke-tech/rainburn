@@ -8,9 +8,11 @@ namespace riot
 struct RIOTCORE_API FloorItem
 {
 	static constexpr int AmmoBox = -1;
+	// これ以上の番号は投げ物 (FirstThrowable + throwables の番号)
+	static constexpr int FirstThrowable = 1000;
 
 	int id = 0;
-	// 銃の番号 (versus.json の並び)。AmmoBox なら弾の箱
+	// 銃の番号 (versus.json の並び)、AmmoBox (弾の箱)、FirstThrowable 以上 (投げ物)
 	int gun = AmmoBox;
 	Vec3 pos;
 	// 人が置いていった物。マップの銃と違い、また現れない
@@ -20,6 +22,9 @@ struct RIOTCORE_API FloorItem
 	bool available = true;
 	// また現れるまで、または消えるまでの残り (秒)
 	double time_left = 0.0;
+
+	bool is_gun() const { return gun >= 0 && gun < FirstThrowable; }
+	bool is_throwable() const { return gun >= FirstThrowable; }
 
 	// 足元が feet の人が、触れているか。
 	bool is_touched(const Vec3& feet) const;
@@ -34,7 +39,7 @@ public:
 
 	std::vector<FloorItem> items;
 
-	enum class Took { None, Gun, Ammo };
+	enum class Took { None, Gun, Ammo, Throwable };
 
 	// 試合の始め: マップの銃だけを出す。
 	void reset(const MapData& map);

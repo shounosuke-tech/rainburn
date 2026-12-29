@@ -1,0 +1,36 @@
+{
+	"materials": {
+		"Glass": {
+			"color": "#3A2A18",
+			"roughness": 0.12,
+			"wear": 0.1,
+			"grime": 0.3,
+			"bump": 0.2
+		},
+		"Cloth": {
+			"color": "#8A7F70",
+			"roughness": 0.95,
+			"wear": 0.0,
+			"grime": 0.6,
+			"bump": 1.5
+		},
+		"Metal": {
+			"color": "#4A4954",
+			"metallic": 0.7,
+			"roughness": 0.45,
+			"wear": 0.6,
+			"wear_color": "#A6A7B0",
+			"grime": 0.35,
+			"bump": 0.7
+		},
+		"Light": {
+			"color": "#FF6A1A",
+			"glow": 5.0
+		},
+		"Fire": {
+			"color": "#FFB050",
+			"glow": 14.0
+		}
+	},
+	"sockets": {}
+}

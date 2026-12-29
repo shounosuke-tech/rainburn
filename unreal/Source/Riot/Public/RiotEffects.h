@@ -1,11 +1,13 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "RiotCore/Settings.h"
 #include "Subsystems/WorldSubsystem.h"
 #include <string>
 #include "RiotEffects.generated.h"
 
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
+class UPointLightComponent;
 class USoundAttenuation;
 class USoundBase;
 class UStaticMesh;
@@ -25,6 +27,11 @@ public:
 	void Beam(const FVector& From, const FVector& To, const FLinearColor& Color, double WidthMeters, double Seconds);
 	void Sparks(const FVector& At, const FVector& Normal, const FLinearColor& Color);
 	void Casing(const FVector& At, const FVector& Velocity, bool bShell);
+
+	// 縮んで消える光る粒を1つ。大きさは m、速度は cm/秒。
+	void Puff(const FVector& At, const FVector& Velocity, double SizeMeters, const FLinearColor& Color, double Seconds);
+	// 飛ぶ弾の破裂: 火の玉、破片、光、音。
+	void Burst(const riot::ProjectileSettings& Projectile, const FVector& At);
 
 	// 名前は JSON の *_sound と同じ。空なら何もしない。
 	void Play(const std::string& Name);
@@ -46,6 +53,12 @@ private:
 		// 光の筋は、長さを保って細くなる
 		bool bKeepLength = false;
 	};
+	struct FFlash
+	{
+		double Left = 0.0;
+		double Power = 0.0;
+	};
+	void Shine(const FVector& At, const FLinearColor& Color, double Power, double RadiusCm);
 	FBit& Emit(const FTransform& Place, const FLinearColor& Color, double Seconds);
 
 	UPROPERTY()
@@ -54,10 +67,17 @@ private:
 	TArray<TObjectPtr<UStaticMeshComponent>> Parts;
 	UPROPERTY()
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> Looks;
+	// 一瞬だけ光る明かり。使い回す
+	UPROPERTY()
+	TArray<TObjectPtr<UPointLightComponent>> Lights;
+	TArray<FFlash> Flashes;
 	UPROPERTY()
 	TObjectPtr<UStaticMesh> Cube;
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> Glow;
+	// 飛ぶ弾の形。初めて撃った瞬間に止まらないよう、読んで持っておく
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMesh>> Shells;
 	UPROPERTY()
 	TMap<FName, TObjectPtr<USoundBase>> Sounds;
 	UPROPERTY()

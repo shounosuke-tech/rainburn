@@ -1,5 +1,6 @@
 #include "RiotCore/Bot.h"
 #include "RiotCore/Ballistics.h"
+#include "RiotCore/Projectile.h"
 #include <algorithm>
 #include <limits>
 
@@ -19,6 +20,14 @@ constexpr double StuckTime = 1.0;
 constexpr double StuckSpeed = 0.5;
 // 弾倉と予備の合計がこれより少なければ、落ちている弾を拾いに行く
 constexpr int LowAmmo = 8;
+// 爆風の届く距離に足す余裕 (m)
+constexpr double BlastMargin = 1.0;
+// 投げる向きが合ったとみなすずれ (度)
+constexpr double ThrowTolerance = 3.0;
+// 飛ぶ弾で狙う、足元からの高さ (m)。外しても床の爆風が届く
+constexpr double FeetAim = 0.3;
+// 逃げる必要のある高さの差 (m)
+constexpr double DangerLevel = 2.5;
 // 横歩きの向きを、時間が来たら変える割合
 constexpr double StrafeFlip = 0.7;
 // 見失った相手を見る高さ (m)
@@ -165,6 +174,8 @@ BotOrders Bot::think(const BotSenses& senses, double dt)
 	}
 	case BotBrain::State::Roam: roam(senses, dt, orders); break;
 	}
+	throw_things(senses, seen, dt, orders);
+	avoid_dangers(senses, orders);
 	check_stuck(senses, dt, orders);
 
 	const Loadout& loadout = senses.combat->loadout;
@@ -180,6 +191,7 @@ BotOrders Bot::think(const BotSenses& senses, double dt)
 		presses.select = 0;
 		presses.select_presses = pressed(presses.select_presses);
 	}
+	choose_gun(senses, seen);
 	use_abilities(senses, seen);
 	presses.fire = orders.combat.fire;
 	presses.pitch = orders.pitch;
@@ -200,7 +212,15 @@ void Bot::fight(const BotSenses& senses, const BotEnemy* seen, double dt, BotOrd
 		if (direction.is_zero()) { brain.lose(); }
 		return;
 	}
-	const Vec3 to = seen->center - senses.eye;
+	const WeaponState& gun = senses.combat->loadout.held();
+	const ProjectileSettings* flying = senses.combat->loadout.is_holstered() ? nullptr : launched_by(gun);
+	Vec3 aim = seen->center;
+	if (flying)
+	{
+		// 弾が着くまでに相手が動く分だけ、先の足元を狙う。
+		aim = seen->feet + Vec3{0.0, 0.0, FeetAim} + flat(seen->velocity) * ((seen->feet - senses.eye).length() / flying->speed);
+	}
+	const Vec3 to = aim - senses.eye;
 	turn_to(to, brain.yaw_error, brain.pitch_error, dt, orders);
 	const double distance = (seen->feet - senses.feet).length();
 	// 届く距離の短い武器では、届く所まで近づく。
@@ -211,11 +231,96 @@ void Bot::fight(const BotSenses& senses, const BotEnemy* seen, double dt, BotOrd
 	orders.move.right = brain.strafe;
 	const double tolerance = deg_to_rad(data->bot.fire_tolerance);
 	const bool aimed = std::abs(wrap_angle(yaw_of(to) + brain.yaw_error - orders.yaw)) <= tolerance && std::abs(pitch_of(to) + brain.pitch_error - orders.pitch) <= tolerance;
-	if (brain.can_fire() && aimed && distance <= reach)
+	const bool safe = !flying || distance > flying->blast_radius + BlastMargin;
+	if (brain.can_fire() && aimed && distance <= reach && safe)
 	{
 		presses.fire_presses = pressed(presses.fire_presses);
 		orders.combat.fire = true;
 	}
+}
+
+const ProjectileSettings* Bot::launched_by(const WeaponState& gun) const
+{
+	const std::string& name = gun.get_settings().projectile;
+	return name.empty() ? nullptr : &data->projectiles.at(name);
+}
+
+void Bot::choose_gun(const BotSenses& senses, const BotEnemy* seen)
+{
+	const Loadout& loadout = senses.combat->loadout;
+	const auto& other = loadout.slots[static_cast<size_t>(1 - loadout.hand)];
+	if (loadout.is_holstered() || !other) { return; }
+	const auto loaded = [](const WeaponState& gun) { return gun.get_settings().uses_heat() || gun.ammo + gun.reserve > 0; };
+	const ProjectileSettings* flying = launched_by(loadout.held());
+	bool wanted = false;
+	if (flying)
+	{
+		const bool close = seen && (seen->feet - senses.feet).length() <= flying->blast_radius + BlastMargin;
+		wanted = (close || !loaded(loadout.held())) && loaded(other->state);
+	}
+	else
+	{
+		// 離れてから持ち直す。撃ち合いの最中に行ったり来たりしない。
+		wanted = brain.state != BotBrain::State::Fight && launched_by(other->state) && loaded(other->state);
+	}
+	if (wanted)
+	{
+		presses.select = 1 - loadout.hand;
+		presses.select_presses = pressed(presses.select_presses);
+	}
+}
+
+void Bot::throw_things(const BotSenses& senses, const BotEnemy* seen, double dt, BotOrders& orders)
+{
+	throw_wait = std::max(throw_wait - dt, 0.0);
+	const ProjectileSettings* next = senses.combat->next_throwable();
+	const ThrowSettings& rules = data->throwing;
+	if (!next || throw_wait > 0.0 || brain.state != BotBrain::State::Fight || senses.combat->abilities.blade()) { return; }
+	Vec3 at;
+	switch (static_cast<ProjectileUse>(next->bot_use))
+	{
+	case ProjectileUse::Flush:
+		if (seen) { return; }
+		at = last_known;
+		break;
+	case ProjectileUse::Jam:
+		if (!seen || !brain.can_fire()) { return; }
+		at = seen->feet;
+		break;
+	case ProjectileUse::Cover:
+		if (!seen || senses.health_share >= rules.bot_cover_health) { return; }
+		at = (seen->feet + senses.feet) * 0.5;
+		break;
+	default: return;
+	}
+	const double distance = (last_known - senses.feet).length();
+	if (distance < std::max(rules.bot_min_distance, next->blast_radius + BlastMargin) || distance > rules.bot_max_distance) { return; }
+	const std::optional<double> pitch = throw_pitch(*next, senses.eye, at);
+	if (!pitch) { return; }
+	const double step = deg_to_rad(data->bot.turn_speed) * dt, limit = deg_to_rad(data->player.max_pitch);
+	const double wanted_yaw = yaw_of(at - senses.eye), wanted_pitch = std::clamp(*pitch, -limit, limit);
+	orders.yaw = turn_toward(senses.yaw, wanted_yaw, step);
+	orders.pitch = turn_toward(senses.pitch, wanted_pitch, step);
+	orders.combat.fire = false;
+	const double tolerance = deg_to_rad(ThrowTolerance);
+	if (std::abs(wrap_angle(wanted_yaw - orders.yaw)) > tolerance || std::abs(wanted_pitch - orders.pitch) > tolerance) { return; }
+	presses.throw_presses = pressed(presses.throw_presses);
+	throw_wait = rules.bot_interval * lerp(0.7, 1.3, brain.random());
+}
+
+void Bot::avoid_dangers(const BotSenses& senses, BotOrders& orders) const
+{
+	double nearest = std::numeric_limits<double>::infinity();
+	Vec3 away;
+	for (const BotDanger& danger : senses.dangers)
+	{
+		const Vec3 offset = senses.feet - danger.pos;
+		const double distance = flat(offset).length();
+		if (distance >= std::min(danger.radius, nearest) || std::abs(offset.z) > DangerLevel) { continue; }
+		nearest = distance;
+		away = distance > 0.01 ? flat(offset).normalized() : Vec3{1.0, 0.0, 0.0}.rotated_yaw(senses.yaw);
+	}
+	walk(away, true, orders);
 }
 
 double Bot::reach_of(const Combat& combat) const
@@ -285,7 +390,7 @@ void Bot::pick_goal(const BotSenses& senses)
 {
 	roam_left = data->bot.roam_time;
 	const WeaponState& gun = senses.combat->loadout.held();
-	if (!senses.ammo.empty() && !gun.get_settings().uses_heat() && gun.ammo + gun.reserve < LowAmmo)
+	if (!senses.ammo.empty() && !gun.get_settings().uses_heat() && gun.ammo + gun.reserve < (launched_by(gun) ? 1 : LowAmmo))
 	{
 		goal = *std::min_element(senses.ammo.begin(), senses.ammo.end(), [&](const Vec3& a, const Vec3& b) { return (a - senses.feet).length() < (b - senses.feet).length(); });
 		return;

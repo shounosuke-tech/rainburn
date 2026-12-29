@@ -21,7 +21,8 @@ def make_material(name, glow):
     if glow:
         material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
         target = unreal.MaterialProperty.MP_EMISSIVE_COLOR
-        material.set_editor_property("used_with_instanced_static_meshes", True)
+    # 床の輪、煙、炎の縁は、同じ形を並べて描く。
+    material.set_editor_property("used_with_instanced_static_meshes", True)
     if not edit.connect_material_property(color, "", target):
         raise RuntimeError(f"{name}: つなげない")
     edit.recompile_material(material)

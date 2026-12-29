@@ -4,12 +4,16 @@
 #include "Engine/Font.h"
 #include "RiotBodyComponent.h"
 #include "RiotCharacter.h"
+#include "RiotCloud.h"
 #include "RiotGunModel.h"
 #include "RiotMatch.h"
 #include "RiotMinimap.h"
 #include "RiotMovementComponent.h"
 #include "RiotPickup.h"
 #include "GameFramework/PlayerController.h"
+#include "Engine/Engine.h"
+#include "RiotDataSubsystem.h"
+#include "RiotWorld.h"
 #include "EngineUtils.h"
 #include "RiotUnits.h"
 #include "RiotUser.h"
@@ -31,6 +35,9 @@ constexpr double HeatWarning = 0.7;
 constexpr double HurtTime = 1.0;
 
 constexpr double NoticeTime = 2.5;
+// 煙の中の色。少しだけ透かし、すぐ近くの人は影で分かる
+constexpr float SmokeCover = 0.93f;
+const FLinearColor SmokeColor(0.11f, 0.12f, 0.14f);
 
 using RiotText::Word;
 } // namespace
@@ -73,10 +80,12 @@ void ARiotHUD::DrawHUD()
 	{
 		return;
 	}
+	DrawSmoke();
 	if (Character->GetBody()->IsAlive())
 	{
 		DrawSights(Weapon);
 		DrawGun(Weapon);
+		DrawThrowables(Weapon);
 		DrawAbilities(Weapon);
 	}
 	DrawHealth(*Character);
@@ -197,6 +206,31 @@ void ARiotHUD::DrawGun(const URiotWeaponComponent& Weapon)
 	}
 }
 
+void ARiotHUD::DrawSmoke()
+{
+	FVector Eye;
+	FRotator Way;
+	GetOwningPlayerController()->GetPlayerViewPoint(Eye, Way);
+	double Amount = 0.0;
+	for (const ARiotCloud* Cloud : GetWorld()->GetSubsystem<URiotWorld>()->Clouds) { Amount = FMath::Max(Amount, Cloud->GetSmokeAt(Eye)); }
+	if (Amount > 0.0) { Box(0, 0, Width, 1080, SmokeColor.CopyWithNewOpacity(static_cast<float>(Amount) * SmokeCover)); }
+}
+
+void ARiotHUD::DrawThrowables(const URiotWeaponComponent& Weapon)
+{
+	const riot::Combat& Combat = Weapon.GetCombat();
+	const riot::GameData& Data = GEngine->GetEngineSubsystem<URiotDataSubsystem>()->Get();
+	// 最後に拾った物から投げるので、下から新しい順に積む。
+	for (int32 i = 0; i < Combat.pouch_count(); ++i)
+	{
+		const riot::ProjectileSettings& Item = Data.projectiles.at(Data.throwing.throwables[static_cast<size_t>(Combat.pouch_at(Combat.pouch_count() - 1 - i))]);
+		const FText Name = Word(Item.name_key);
+		const double Y = 836.0 - i * 30.0;
+		Words(i == 0 ? FText::Format(INVTEXT("[{0}] {1}"), URiotUser::Get().KeyText("throw"), Name) : Name, Width - 66.0, Y, i == 0 ? 20 : 16, i == 0 ? Cream : FLinearColor(0.45f, 0.43f, 0.5f), 1.0);
+		Box(Width - 54.0, Y + 6.0, 14.0, 14.0, FLinearColor(FColor::FromHex(UTF8_TO_TCHAR(Item.color.c_str()))));
+	}
+}
+
 void ARiotHUD::DrawAbilities(const URiotWeaponComponent& Weapon)
 {
 	const riot::AbilityState& State = Weapon.GetCombat().abilities;
@@ -218,6 +252,12 @@ void ARiotHUD::DrawAbilities(const URiotWeaponComponent& Weapon)
 		Fill.A = bActive ? 0.75f : bReady ? 0.25f : 0.35f;
 		Box(X, Y, Wide * FMath::Clamp(Share, 0.0, 1.0), High, Fill);
 		Words(Keys[i], X + 12, Y + 7, 18, bReady ? Ready : Cream);
+		if (State.is_silenced() && !bActive)
+		{
+			Words(Word("ABILITY_JAMMED"), X + 46, Y + 7, 18, Red);
+			Words(FText::AsNumber(FMath::CeilToInt32(State.silence_left)), X + Wide - 12, Y + 7, 18, Red, 1.0);
+			continue;
+		}
 		Words(Word(Ability.name_key), X + 46, Y + 7, 18, bReady || bActive ? Cream : FLinearColor(0.45f, 0.43f, 0.5f));
 		if (bActive) { Words(FText::AsNumber(FMath::CeilToInt32(State.time_left(Slot))), X + Wide - 12, Y + 7, 18, Cream, 1.0); }
 		else if (bSkill && !bReady) { Words(FText::AsNumber(FMath::CeilToInt32(State.skill_left)), X + Wide - 12, Y + 7, 18, Cream, 1.0); }

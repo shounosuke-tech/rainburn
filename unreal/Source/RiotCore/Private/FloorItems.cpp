@@ -22,7 +22,7 @@ bool FloorItem::is_touched(const Vec3& feet) const
 bool FloorItem::can_swap(const Loadout& loadout, const Vec3& feet) const
 {
 	const bool full = std::all_of(loadout.slots.begin(), loadout.slots.end(), [](const auto& slot) { return slot.has_value(); });
-	return gun != AmmoBox && full && loadout.find(gun) < 0 && is_touched(feet);
+	return is_gun() && full && loadout.find(gun) < 0 && is_touched(feet);
 }
 
 void FloorItems::reset(const MapData& map)
@@ -32,10 +32,12 @@ void FloorItems::reset(const MapData& map)
 	for (const MapGun& gun : map.guns)
 	{
 		const auto found = std::find(names.begin(), names.end(), gun.gun);
-		if (found == names.end()) { continue; }
+		const std::vector<std::string>& kinds = data->throwing.throwables;
+		const auto kind = std::find(kinds.begin(), kinds.end(), gun.gun);
+		if (found == names.end() && kind == kinds.end()) { continue; }
 		FloorItem item;
 		item.id = next_id++;
-		item.gun = static_cast<int>(found - names.begin());
+		item.gun = found != names.end() ? static_cast<int>(found - names.begin()) : FloorItem::FirstThrowable + static_cast<int>(kind - kinds.begin());
 		item.pos = gun.pos;
 		items.push_back(item);
 	}
@@ -100,6 +102,12 @@ FloorItems::Took FloorItems::touch(Combat& combat, const Vec3& feet)
 			if (held.add_reserve(amount > 0 ? amount : BoxAmmo) <= 0) { continue; }
 			take(i);
 			return Took::Ammo;
+		}
+		if (item.is_throwable())
+		{
+			if (!combat.take_throwable(item.gun - FloorItem::FirstThrowable)) { continue; }
+			take(i);
+			return Took::Throwable;
 		}
 		const Rounds rounds = rounds_for_taker(item);
 		const Loadout::Take result = combat.loadout.take(item.gun, rounds.reserve, rounds.ammo);

@@ -68,7 +68,11 @@ public:
 	// 使った回数。通信で、サーバーと手元のどちらが新しいかを比べる
 	int skill_uses = 0;
 	int ult_uses = 0;
+	// 電磁グレネードで技を使えない残り (秒)
+	double silence_left = 0.0;
 
+	bool is_silenced() const { return silence_left > 0.0; }
+	void silence(double seconds) { silence_left = std::max(silence_left, seconds); }
 	const AbilitySettings& settings(AbilitySlot slot) const { return slot == AbilitySlot::Skill ? *skill : *ult; }
 	double time_left(AbilitySlot slot) const { return effect_left[static_cast<size_t>(slot)]; }
 
@@ -98,7 +102,7 @@ public:
 	// 通信。Combat::serialize と同じ形。
 	template <class Archive> void serialize(Archive& ar)
 	{
-		for (double* item : {&skill_left, &ult_charge, &effect_left[0], &effect_left[1]}) { ar.value(*item); }
+		for (double* item : {&skill_left, &ult_charge, &silence_left, &effect_left[0], &effect_left[1]}) { ar.value(*item); }
 		for (int* item : {&skill_uses, &ult_uses}) { ar.value(*item); }
 	}
 

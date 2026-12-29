@@ -1,0 +1,9 @@
+{
+	"materials": {
+		"Metal": {"color": "#33323C", "metallic": 0.55, "roughness": 0.5, "wear": 0.6, "wear_color": "#85868F", "grime": 0.35, "bump": 0.8},
+		"Warhead": {"color": "#B4552A", "roughness": 0.5, "wear": 0.55, "wear_color": "#D9B79A", "grime": 0.35, "bump": 0.6},
+		"Light": {"color": "#FF8A2A", "glow": 7.0},
+		"Fire": {"color": "#FFB050", "glow": 14.0}
+	},
+	"sockets": {}
+}

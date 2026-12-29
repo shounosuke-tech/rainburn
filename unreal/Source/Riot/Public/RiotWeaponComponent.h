@@ -64,6 +64,13 @@ public:
 	UFUNCTION(Client, Unreliable)
 	void ClientPicked(bool bGun);
 
+	// 当てた結果を、撃った人の画面に出す (部屋だけが呼ぶ)。
+	UFUNCTION(Client, Unreliable)
+	void ClientReport(bool bDowned, bool bWeak, FVector_NetQuantize10 At);
+	// 飛ぶ弾が破裂した。落とすと、消えない弾が画面に残るので、必ず届ける (部屋だけが呼ぶ)。
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastBurst(uint8 Kind, int32 Id, FVector_NetQuantize10 At);
+
 	// 撃たれた人へ知らせる (部屋だけが呼ぶ)。
 	void NotifyHurt(const FVector& From);
 
@@ -112,6 +119,9 @@ private:
 	void SwingFists(riot::Melee Kind, const riot::Vec3& Eye, const riot::Vec3& Aim, double ViewTime);
 	// 音、光の筋、壁の火花だけを出す。
 	void ShowShot(const riot::WeaponSettings& Gun, int32 Shot, double AimAmount, const riot::Vec3& Eye, const riot::Vec3& Aim);
+	void Throw(int32 Thrown, const riot::Vec3& Eye, const riot::Vec3& Aim);
+	// 飛ぶ弾を撃つ銃なら、散り方を入れた向きへ1発飛ばす。
+	void LaunchFrom(const riot::WeaponSettings& Gun, int32 Shot, double AimAmount, const riot::Vec3& Eye, const riot::Vec3& Aim);
 	void EjectCasing(const riot::WeaponSettings& Gun);
 	void ShowSwing(riot::Melee Kind, const FVector& At);
 	void PlayLocalEvents(const riot::CombatEvents& Events);
@@ -124,9 +134,8 @@ private:
 	void MulticastSwing(uint8 Kind);
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastAbility(uint8 Slot);
-	// 当てた結果を、撃った人の画面に出す。
-	UFUNCTION(Client, Unreliable)
-	void ClientReport(bool bDowned, bool bWeak, FVector_NetQuantize10 At);
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastThrow(uint8 Kind, int32 Id, FVector_NetQuantize10 Eye, FVector_NetQuantizeNormal Aim);
 	UFUNCTION(Client, Unreliable)
 	void ClientHurt(FVector_NetQuantize10 From);
 

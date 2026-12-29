@@ -21,6 +21,7 @@
 #include "RiotTarget.h"
 #include "RiotUnits.h"
 #include "RiotWeaponComponent.h"
+#include "RiotWorld.h"
 #include <algorithm>
 
 namespace
@@ -130,6 +131,7 @@ void ARiotGameMode::OpenLobby()
 	bStarted = false;
 	SeatPeople();
 	for (ARiotDeployable* Thing : TActorRange<ARiotDeployable>(GetWorld())) { Thing->Destroy(); }
+	GetWorld()->GetSubsystem<URiotWorld>()->ClearFlying();
 	for (const auto& [Id, Item] : Pickups) { if (Item) { Item->Destroy(); } }
 	Pickups.Reset();
 	GetMatch()->bEnded = false;
@@ -238,6 +240,7 @@ void ARiotGameMode::BeginMatch()
 		if (const ARiotCharacter* Body = Player ? Cast<ARiotCharacter>(Player->GetPawn()) : nullptr) { Body->GetBody()->KnockOut(); }
 	}
 	for (ARiotDeployable* Thing : TActorRange<ARiotDeployable>(GetWorld())) { Thing->Destroy(); }
+	GetWorld()->GetSubsystem<URiotWorld>()->ClearFlying();
 	for (int32 Seat = 0; Seat < Seats.Num(); ++Seat)
 	{
 		SetPoints(Seat);

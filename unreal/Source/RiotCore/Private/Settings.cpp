@@ -130,6 +130,8 @@ RIOT_READER(VersusSettings, RIOT_VERSUS_FIELDS)
 RIOT_READER(FistSettings, RIOT_FIST_FIELDS)
 RIOT_READER(BotSettings, RIOT_BOT_FIELDS)
 RIOT_READER(NetSettings, RIOT_NET_FIELDS)
+RIOT_READER(ProjectileSettings, RIOT_PROJECTILE_FIELDS)
+RIOT_READER(ThrowSettings, RIOT_THROW_FIELDS)
 RIOT_READER(MusicSettings, RIOT_MUSIC_FIELDS)
 RIOT_READER(SwaySettings, RIOT_SWAY_FIELDS)
 RIOT_READER(GunMotionSettings, RIOT_GUN_MOTION_FIELDS)
@@ -200,7 +202,7 @@ std::string data_fingerprint(const std::map<std::string, std::string>& files)
 const std::vector<std::string>& game_data_files()
 {
 	static const std::vector<std::string> Files = {
-		"player.json", "versus.json", "fists.json", "bot.json", "net.json", "music.json", "gun_motion.json", "weapons.json", "characters.json", "abilities.json"};
+		"player.json", "versus.json", "fists.json", "bot.json", "net.json", "music.json", "gun_motion.json", "weapons.json", "characters.json", "abilities.json", "projectiles.json"};
 	return Files;
 }
 
@@ -258,6 +260,25 @@ GameData load_game_data(const std::map<std::string, std::string>& files, std::ve
 	read_all(parsed["weapons.json"], "weapons", data.weapons, errors);
 	read_all(parsed["characters.json"], "characters", data.characters, errors);
 	read_all(parsed["abilities.json"], "abilities", data.abilities, errors);
+
+	Binder flying{parsed["projectiles.json"], "projectiles", errors};
+	const Json* rules = flying.need("rules", Json::Type::Object);
+	const Json* launchers = flying.need("guns", Json::Type::Object);
+	const Json* projectiles = flying.need("projectiles", Json::Type::Object);
+	flying.reject_unknown({"rules", "guns", "projectiles"});
+	if (rules) { read(*rules, "projectiles.rules", data.throwing, errors); }
+	if (projectiles) { read_all(*projectiles, "projectiles.projectiles", data.projectiles, errors); }
+	if (launchers)
+	{
+		for (const auto& [gun, projectile] : launchers->object)
+		{
+			need_reference(data.projectiles, projectile.string, "projectiles.guns." + gun, errors);
+			// 銃の名前の書き間違いは、単体テスト (Data_Projectiles) が見つける。
+			if (const auto found = data.weapons.find(gun); found != data.weapons.end()) { found->second.projectile = projectile.string; }
+		}
+	}
+	for (const std::string& name : data.throwing.throwables) { need_reference(data.projectiles, name, "projectiles.rules.throwables", errors); }
+	if (std::find(data.throwing.throwables.begin(), data.throwing.throwables.end(), data.throwing.start) == data.throwing.throwables.end()) { errors.push_back("projectiles.rules.start: throwables にない"); }
 
 	for (const std::string& name : data.versus.weapons)
 	{

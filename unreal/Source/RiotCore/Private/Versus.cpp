@@ -91,6 +91,7 @@ int HealthRegen::advance(double dt, int health, int max_health)
 void AbilityState::advance(double dt, bool alive)
 {
 	skill_left = std::max(skill_left - dt, 0.0);
+	silence_left = std::max(silence_left - dt, 0.0);
 	for (double& left : effect_left)
 	{
 		left = std::max(left - dt, 0.0);
@@ -111,6 +112,7 @@ void AbilityState::add_damage(double amount)
 
 bool AbilityState::can_use(AbilitySlot slot) const
 {
+	if (is_silenced()) { return false; }
 	return slot == AbilitySlot::Skill ? skill_left <= 0.0 : ult_charge >= 1.0 && !is_active(AbilitySlot::Ult);
 }
 

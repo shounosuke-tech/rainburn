@@ -5,6 +5,7 @@
 #include "RiotCore/Versus.h"
 #include "RiotCore/WeaponState.h"
 #include "Test.h"
+#include <algorithm>
 #include <set>
 
 using namespace riot;
@@ -41,7 +42,8 @@ TEST(Data_Maps)
 		CHECK_MSG(map["shapes"].size() > 10 && map["guns"].size() > 0, name);
 		for (const Json& gun : map["guns"].array)
 		{
-			CHECK_MSG(live_data().weapons.count(gun["gun"].string) == 1, name + ": 銃 " + gun["gun"].string);
+			const auto& throwables = live_data().throwing.throwables;
+			CHECK_MSG(live_data().weapons.count(gun["gun"].string) == 1 || std::find(throwables.begin(), throwables.end(), gun["gun"].string) != throwables.end(), name + ": 床の物 " + gun["gun"].string);
 		}
 		for (const Json& shape : map["shapes"].array)
 		{

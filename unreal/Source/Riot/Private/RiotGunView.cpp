@@ -351,7 +351,11 @@ void URiotGunView::Place(const FMinimalViewInfo& View, const URiotWeaponComponen
 		bool bPartShown = bShown;
 		switch (Layout[i].Move)
 		{
-		case EMove::Magazine: Where = Where * Magazine; break;
+		case EMove::Magazine:
+			Where = Where * Magazine;
+			// 撃った後のロケットは、次の弾頭を手に取るまで空。
+			if (!Gun.projectile.empty() && State.ammo == 0) { bPartShown = bShown && bReloading && LastClock > (Motion->out_at + Motion->in_at) * 0.5; }
+			break;
 		case EMove::Slide:
 			if (Motion && Lift > 0.0)
 			{

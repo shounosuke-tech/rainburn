@@ -58,6 +58,7 @@ void ARiotPlayerController::SetupInputComponent()
 	OnPress("reload", [this] { Presses.reload_presses = (Presses.reload_presses + 1) & 3; });
 	OnPress("skill", [this] { Presses.skill_presses = (Presses.skill_presses + 1) & 3; });
 	OnPress("ult", [this] { Presses.ult_presses = (Presses.ult_presses + 1) & 3; });
+	OnPress("throw", [this] { Presses.throw_presses = (Presses.throw_presses + 1) & 3; });
 	OnPress("weapon_1", [this] { Select(0); });
 	OnPress("weapon_2", [this] { Select(1); });
 	OnPress("holster", [this] { Select(riot::Holstered); });
