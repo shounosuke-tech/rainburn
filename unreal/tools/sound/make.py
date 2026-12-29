@@ -273,13 +273,168 @@ def shell_in(b):
     return clank(b, 0.055, 1050, 0.9, 0.09).drive(1.5).alley(0.1, 0.5)
 
 
+def reload_start(b):
+    """弾倉を使わない銃のリロードの始め: 留め金を外し、ふたが開く。"""
+    b.click(0, 2100, 0.9)
+    slide(b, 0.018, 0.06, 600, 3200, 0.6)
+    return clank(b, 0.06, 1300, 0.5, 0.05).alley(0.08, 0.4)
+
+
+def reload_end(b):
+    """リロードの終わり: 中身が奥に着き、ふたが閉じる。"""
+    b.add(b.sweep(0.1, 300, 105, 0.01, 0.026, shape=2.0), 0, 0.9)
+    clank(b, 0, 1000, 0.9, 0.08)
+    b.click(0.055, 2400, 0.7)
+    return b.drive(1.5).alley(0.1, 0.5)
+
+
+def overheat(b):
+    """熱くなりすぎた: 弁が開いて熱い空気が抜け、冷める鉄が小さく鳴る。"""
+    clank(b, 0, 1500, 0.6, 0.05)
+    t = b.time(0.8)
+    hiss = b.band(b.random.standard_normal(len(t)), 2200, 11000) * np.minimum(t / 0.01, 1) * np.exp(-t / 0.28)
+    # 抜ける勢いが落ちるにつれ、こもっていく。
+    b.add(hiss * (0.55 + 0.45 * np.exp(-t / 0.15)), 0.01, 1.4)
+    b.add(b.noise(0.5, 600, 2400, 0.12, attack=0.01), 0.01, 0.5)
+    for i, at in enumerate((0.32, 0.47, 0.63)):
+        b.add(b.ring(0.18, [(3100 - 180 * i, 1), (4750 - 260 * i, 0.5)], 0.03), at, 0.16)
+    return b.drive(1.6).alley(0.15, 0.6, 7000)
+
+
+def spin_loop(b):
+    """回る刃のうなり。くり返して鳴らすので、頭と終わりがつながるように、
+    すべての高さを 1 周 (0.5 秒) の整数倍に置く。高さと大きさは回る速さに合わせてゲームが変える。"""
+    n = len(b.out)
+    t = np.arange(n) / b.rate
+    loop = n / b.rate
+
+    def whole(hz):
+        return round(hz * loop) / loop
+
+    hum = sum(a * np.sin(2 * np.pi * whole(f) * t + p) for f, a, p in ((112, 1.0, 0), (224, 0.55, 1.1), (336, 0.3, 2.3), (448, 0.18, 0.4), (672, 0.1, 1.9)))
+    blade = 0.6 + 0.4 * np.sin(2 * np.pi * whole(28) * t)
+    # 風切りの雑音も、周期の雑音 (1 周の長さで作る) にして切れ目を消す。
+    shape = np.fft.rfftfreq(n, 1 / b.rate)
+    shape = ((shape > 600) & (shape < 5000)) * 1.0
+    air = np.fft.irfft(np.fft.rfft(b.random.standard_normal(n)) * shape, n)
+    air /= np.max(np.abs(air))
+    b.out = np.tanh(1.6 * hum / 2.1) * blade + air * (0.35 + 0.25 * np.sin(2 * np.pi * whole(56) * t)) * 0.5
+    return b
+
+
+def barrier(b):
+    """防壁が立つ: 床に据わる重い音の後、光の膜が下から上へ張られる。"""
+    clank(b, 0, 520, 1.0, 0.18)
+    b.add(b.sweep(0.25, 140, 48, 0.03, 0.08, shape=2.2), 0, 1.3)
+    t = b.time(0.55)
+    rise = 90 + 150 * (1 - np.exp(-t / 0.18))
+    tone = sum(a * np.sin(2 * np.pi * np.cumsum(rise * k) / b.rate) for k, a in ((1, 1.0), (2, 0.5), (3.01, 0.3), (4.02, 0.15)))
+    b.add(tone * np.minimum(t / 0.06, 1) * np.exp(-t / 0.3), 0.04, 0.7)
+    shimmer = b.band(b.random.standard_normal(len(t)), 3000, 9000) * np.sin(np.pi * np.minimum(t / 0.45, 1)) * (0.6 + 0.4 * np.sin(2 * np.pi * 31 * t))
+    b.add(shimmer, 0.06, 0.3)
+    return b.drive(1.8).alley(0.25, 0.9)
+
+
+def break_(b):
+    """防壁や砲台が壊れる: 割れる一撃、飛び散るかけら、切れる電気。"""
+    b.add(b.noise(0.2, 400, 12000, 0.06), 0, 1.6)
+    b.add(b.sweep(0.3, 200, 50, 0.025, 0.08, shape=2.2), 0, 1.1)
+    for i in range(9):
+        at = 0.015 + b.random.random() * 0.22
+        pitch = 2200 + 3800 * b.random.random()
+        b.add(b.ring(0.12, [(pitch, 1), (pitch * 1.41, 0.6), (pitch * 2.13, 0.3)], 0.025), at, 0.12 + 0.18 * b.random.random())
+    t = b.time(0.25)
+    spark = np.sign(np.sin(2 * np.pi * 70 * t + 6 * b.random.standard_normal(len(t)).cumsum() / b.rate)) * (b.random.random(len(t)) < 0.06)
+    b.add(b.band(spark, 1500, 9000) * np.exp(-t / 0.08), 0.03, 0.8)
+    # 響きまでつぶして、割れる音の大きさを頭を出さずに稼ぐ。
+    return b.alley(0.3, 0.9).drive(4.0)
+
+
+def dash(b):
+    """前へ飛び出す: 足元の噴射と、体の横を抜ける風。"""
+    t = b.time(0.28)
+    center = 900 + 3200 * np.exp(-t / 0.06)
+    wind = b.random.standard_normal(len(t))
+    # 中心の高さが下がっていく風: 2つの帯を、時間で混ぜ替える。
+    high, low = b.band(wind, 2500, 7000), b.band(wind, 500, 2200)
+    mix = (center - 900) / 3200
+    b.add((high * mix + low * (1 - mix)) * np.minimum(t / 0.006, 1) * np.exp(-t / 0.09), 0, 1.4)
+    b.add(b.sweep(0.2, 360, 120, 0.03, 0.06, shape=1.8), 0, 0.6)
+    return b.drive(1.6).alley(0.12, 0.6, 6000)
+
+
+def heal(b):
+    """興奮剤: 針の小さな音、薬が入る息の音、上がる2音。"""
+    b.click(0, 3200, 0.5)
+    b.add(b.noise(0.22, 3000, 10000, 0.08, attack=0.015), 0.01, 0.6)
+    for i, pitch in enumerate((659.3, 987.8)):
+        b.add(b.ring(0.45, [(pitch, 1), (pitch * 2, 0.35), (pitch * 3, 0.12)], 0.16, attack=0.006), 0.05 + i * 0.09, 0.7)
+    t = b.time(0.4)
+    b.add(np.sin(2 * np.pi * np.cumsum(200 + 260 * t / 0.4) / b.rate) * np.sin(np.pi * t / 0.4) ** 2, 0.04, 0.35)
+    return b.drive(1.3).alley(0.25, 0.8, 7000)
+
+
+def pulse(b):
+    """探知パルス: 広がる波と、遠くから返るこだま。"""
+    b.add(b.sweep(0.25, 520, 90, 0.04, 0.09, shape=1.5), 0, 0.8)
+    ping = [(1180, 1), (2360, 0.3), (3545, 0.12)]
+    b.add(b.ring(0.8, ping, 0.18, attack=0.002), 0, 0.9)
+    for i, (at, gain) in enumerate(((0.21, 0.4), (0.4, 0.22), (0.6, 0.11))):
+        b.add(b.band(b.ring(0.5, ping, 0.12, attack=0.004), 500, 2600 - 400 * i), at, gain)
+    b.add(b.noise(0.04, 2000, 9000, 0.008), 0, 0.4)
+    return b.drive(1.3)
+
+
+def ram(b):
+    """突進: 重い体が踏み切り、低くうなって前へ出る。"""
+    b.add(b.sweep(0.3, 220, 60, 0.03, 0.08, shape=2.6), 0, 0.9)
+    # 低い所だけだと小さなスピーカーで消えるので、踏み切りの音を中ほどの高さに置く。
+    b.add(b.noise(0.12, 300, 2400, 0.03), 0, 1.8)
+    t = b.time(0.35)
+    b.add(b.band(b.random.standard_normal(len(t)), 250, 1600) * np.minimum(t / 0.04, 1) * np.exp(-t / 0.12), 0.02, 1.4)
+    b.add(np.tanh(3 * np.sin(2 * np.pi * np.cumsum(70 - 20 * t) / b.rate)) * np.minimum(t / 0.02, 1) * np.exp(-t / 0.1), 0.01, 0.5)
+    return b.drive(2.6).alley(0.18, 0.8, 2600)
+
+
+def slash(b):
+    """踏み込み斬り: 鋭く空を切る音と、刃の短い鳴り。"""
+    t = b.time(0.28)
+    swish = b.band(b.random.standard_normal(len(t)), 2400, 12000) * np.sin(np.pi * np.minimum(t / 0.16, 1)) ** 1.5 * np.exp(-t / 0.08)
+    b.add(swish, 0, 1.5)
+    b.add(b.ring(0.3, [(3300, 1), (4950, 0.6), (7080, 0.35), (9200, 0.2)], 0.06), 0.04, 0.35)
+    b.add(b.sweep(0.12, 900, 300, 0.02, 0.03, shape=1.5), 0.03, 0.3)
+    return b.drive(1.5).alley(0.15, 0.6, 7000)
+
+
+def ult(b):
+    """ULT を使う: 力がたまって上がり、はじけて広がる。6人で共通なので、技の音より大きく、長い。"""
+    t = b.time(0.85)
+    rise = 70 + 260 * (1 - np.exp(-t / 0.14))
+    voice = sum(np.sin(2 * np.pi * np.cumsum(rise * k * (1 + d)) / b.rate) / k ** 0.8 for k in (1, 2, 3, 4, 5) for d in (-0.006, 0.006))
+    b.add(voice * np.minimum(t / 0.12, 1) * np.exp(-np.maximum(t - 0.15, 0) / 0.25), 0, 0.5)
+    b.add(b.sweep(0.6, 160, 38, 0.06, 0.2, shape=2.0), 0.14, 1.3)
+    b.add(b.noise(0.5, 1200, 9000, 0.12, attack=0.02), 0.14, 0.7)
+    for i, pitch in enumerate((293.7, 440.0, 587.3)):
+        b.add(b.ring(0.6, [(pitch, 1), (pitch * 2, 0.4), (pitch * 3.01, 0.2)], 0.2, attack=0.004), 0.15 + i * 0.03, 0.4)
+    return b.drive(2.0).alley(0.3, 1.2, 5000)
+
+
 SECONDS = {"shoot_handgun": 0.7, "shoot_smg": 0.45, "shoot_rifle": 0.85, "shoot_lmg": 0.9, "shoot_shotgun": 1.4, "shoot_sniper": 2.0, "shoot_laser": 0.25, "shoot_ricochet": 0.55, "shoot_cutter": 0.18, "turret_shot": 0.3,
            "hit": 0.08, "headshot": 0.35, "down": 0.6, "wall": 0.25, "player_hurt": 0.28, "empty": 0.1, "punch": 0.28, "kick": 0.45, "bounce": 0.45,
-           "mag_out": 0.28, "mag_in": 0.25, "mag_out_rifle": 0.36, "mag_in_rifle": 0.3, "mag_out_lmg": 0.5, "mag_in_lmg": 0.4, "rack_pistol": 0.42, "rack_rifle": 0.5, "bolt": 0.65, "pump": 0.5, "shell_in": 0.22}
+           "mag_out": 0.28, "mag_in": 0.25, "mag_out_rifle": 0.36, "mag_in_rifle": 0.3, "mag_out_lmg": 0.5, "mag_in_lmg": 0.4, "rack_pistol": 0.42, "rack_rifle": 0.5, "bolt": 0.65, "pump": 0.5, "shell_in": 0.22,
+           "reload_start": 0.14, "reload_end": 0.16, "overheat": 0.9, "spin_loop": 0.5,
+           "barrier": 0.6, "break": 0.45, "dash": 0.3, "heal": 0.6, "pulse": 0.95, "ram": 0.42, "slash": 0.34, "ult": 0.95}
+# くり返して鳴らす音。頭と終わりを絞らず、響きも足さない。
+LOOPS = {"spin_loop"}
+# Python の言葉と重なる名前。
+MAKERS = {"break": break_}
+# Godot 版で違う名前だった音。名前だけで探すと、技の「壁」と、弾が壁に当たる音を取り違える。
+RENAMED = {"barrier": os.path.join("abilities", "wall.wav"), "wall": "placeholder_wall.wav"}
 
 
 def original(name):
-    for path in (os.path.join(OLD, "guns", name + ".wav"), os.path.join(OLD, "abilities", name + ".wav"), os.path.join(OLD, f"placeholder_{name}.wav")):
+    names = [RENAMED[name]] if name in RENAMED else [os.path.join("guns", name + ".wav"), os.path.join("abilities", name + ".wav"), f"placeholder_{name}.wav"]
+    for path in (os.path.join(OLD, n) for n in names):
         if os.path.exists(path):
             return read_wav(path)
     raise SystemExit(f"{name}: 元の音がない")
@@ -288,7 +443,7 @@ def original(name):
 def main():
     for name in sys.argv[1:] or SECONDS:
         bench = Bench(SECONDS[name], seed=sum(map(ord, name)))
-        sound = globals()[name](bench).out
+        sound = MAKERS.get(name, globals().get(name))(bench).out
         old, rate = original(name)
         goal = loudness(old, rate) + LOUDER.get(name, 0.0)
         sound = sound * 10 ** ((goal - loudness(sound, bench.rate)) / 20)
@@ -296,10 +451,13 @@ def main():
         if peak > 0.97:
             # 大きさをそろえると頭が出る分は、丸めて収める。
             sound = np.tanh(sound / 0.97 * 1.1) * 0.97
-        # 頭が 0 から始まらないと、ぷつっと鳴る。
-        start = int(0.0003 * bench.rate)
-        sound[:start] *= np.linspace(0, 1, start)
-        save("Audio", name, fade_out(sound, bench.rate), bench.rate, False, ORIGIN)
+        loop = name in LOOPS
+        if not loop:
+            # 頭が 0 から始まらないと、ぷつっと鳴る。
+            start = int(0.0003 * bench.rate)
+            sound[:start] *= np.linspace(0, 1, start)
+            sound = fade_out(sound, bench.rate)
+        save("Audio", name, sound, bench.rate, loop, ORIGIN)
         share = np.abs(np.fft.rfft(sound)) ** 2
         f = np.fft.rfftfreq(len(sound), 1 / bench.rate)
         print(f"{name:15s} 大きさ {loudness(sound, bench.rate):6.1f} dB (元 {goal:6.1f})  頭 {peak:4.2f}  長さ {len(sound) / bench.rate:.2f} 秒 (元 {len(old) / rate:.2f})  重心 {np.sum(f * share) / np.sum(share):5.0f} Hz")
