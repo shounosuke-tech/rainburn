@@ -9,7 +9,7 @@ description: Unreal 版 (unreal/) の実装、ビルド、テスト、確認の�
 
 | 段 | 命令 (リポジトリ直下から `powershell -File unreal/tools/dev.ps1 …`) | 分かること | いつ |
 |---|---|---|---|
-| 1 | `core [絞り込み]` (約4秒、エンジン不要) | ロジック、数値ファイル、Godot 版との一致 | ロジックか数値を変えるたび |
+| 1 | `core [絞り込み]` (約4秒、エンジン不要) | ロジック、数値ファイル、移植の時の正解との一致 | ロジックか数値を変えるたび |
 | 2 | `build` | Unreal 側のコンパイル | `Source/` を変えたら |
 | 3 | `test [絞り込み]` (画面なし) | 体、当たり、通信など、世界が要る動き | Unreal 側を変えたら |
 | 4 | エディタで見る (スキル riot-unreal-editor) | 見た目、音、警告 | 画面に出る物を変えたら |
@@ -25,14 +25,14 @@ description: Unreal 版 (unreal/) の実装、ビルド、テスト、確認の�
 | 計算、状態、決まり (得点、弾、熱、技、ボットの判断) | `unreal/Source/RiotCore/`。Unreal の型を include しない |
 | 世界とのつなぎ (入力、体、光線、音、画面、通信) | `unreal/Source/Riot/` |
 | 調整用の数値 | `unreal/Content/Data/*.json` |
-| エンジンなしのテスト | `unreal/Tests/RuleTests.cpp` (仕様の性質)、`ParityTests.cpp` (Godot 版との一致) |
+| エンジンなしのテスト | `unreal/Tests/RuleTests.cpp` (仕様の性質)、`ParityTests.cpp` (移植の時の正解との一致) |
 | Unreal の自動テスト | `unreal/Source/Riot/Private/Tests/`。名前は `Riot.<分野>.<内容>` |
 
 迷ったら「世界がなくても計算できるか」で分ける。できるなら RiotCore。Riot 側で計算を書き始めたら、RiotCore へ移せないか考える。テストが4秒で回るかどうかが変わるため。
 
 ## 機能を足す手順
 
-1. `docs/GDD.md` の関係する章を読む。Godot 版にある機能なら、スキル riot-port-feature の手順で移す
+1. `docs/GDD.md` の関係する章を読む
 2. RiotCore にテストを先に書き、`core` で失敗を見てから実装する
 3. Riot 側でつなぎ、`build` と `test`
 4. `check`。仕様を変えたら `docs/GDD.md` も直す
@@ -43,7 +43,8 @@ description: Unreal 版 (unreal/) の実装、ビルド、テスト、確認の�
 
 - 変えるだけなら JSON を直して `core`。再ビルドは要らない (エディタとゲームは起動時に読むので、開き直す)
 - 足すときは `RiotCore/Settings.h` の一覧に1行と、JSON の全項目の両方。片方だけだと読み込みが失敗する
-- `unreal/Tests/golden/` は手で直さない。Godot 版の時点で凍結した正解で、今の数値とは別物
+- `unreal/Tests/golden/` は手で直さない。Godot 版の計算を書き出して凍結した正解で、今の数値とは別物。Godot 版は消したので作り直せない。仕様を変えて Parity のテストが落ちたら、そのテストを RuleTests の性質のテストに置き換える
+- ドット絵の時の単位が残った数値がある (`gun_kick`、`jab_distance`、`minimap_*`)。使うときに cm や度の項目へ作り直す
 - プレイ中に数値を書き換えない。技の効果は基本値に掛けて計算する
 
 ## RiotCore の約束

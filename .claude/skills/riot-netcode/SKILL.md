@@ -5,7 +5,7 @@ description: 対戦の通信の設計と落とし穴 (部屋の権限、予測�
 
 # 通信
 
-仕様は GDD 12-3。元の実装は `scripts/versus/versus_main.gd` の「部屋」と「参加者」の節と `scripts/net/`。
+仕様は GDD 8章。
 
 ## 変えない決まり
 
@@ -27,7 +27,7 @@ description: 対戦の通信の設計と落とし穴 (部屋の権限、予測�
 
 ## Unreal での対応 (方針。段階 U-1 から少しずつ確かめる)
 
-| Godot 版 | Unreal 版 |
+| Godot 版にあった仕組み | Unreal 版 |
 |---|---|
 | `Prediction`、`InputQueue`、入力の重ね送り | `UCharacterMovementComponent` の予測に任せる。作り直さない (スキル riot-movement) |
 | 他の人の補間 (0.08 秒前を映す) | `RiotBodyComponent` の補間 (上の節)。撃つ時刻と映す時刻の一致は `Riot.Net` の HitsWhatYouSee が確かめる |

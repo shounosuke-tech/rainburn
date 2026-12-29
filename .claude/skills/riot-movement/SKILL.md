@@ -5,9 +5,9 @@ description: 移動の手触りの作り方と、Unreal の移動部品への載
 
 # 移動
 
-狙いは疾走感。ふつうの走り (7 m/s) は抑え、スライディング、壁ジャンプ、タップストレイフをつなぐと速くなる。数値は `Content/Data/player.json`、仕様は GDD 5章、計算は `RiotCore/Motion`、元の動きは `scripts/player/player.gd`。
+狙いは疾走感。ふつうの走り (7 m/s) は抑え、スライディング、壁ジャンプ、タップストレイフをつなぐと速くなる。数値は `Content/Data/player.json`、仕様は GDD 4章、計算は `RiotCore/Motion`。
 
-## 1回の更新の順番 (player.gd の `_physics_process`)
+## 1回の更新の順番
 
 順番が手触りを決める。入れ替えると、下の「なぜ」が壊れる。
 
@@ -52,7 +52,7 @@ description: 移動の手触りの作り方と、Unreal の移動部品への載
 - 入力のキーが8個でいっぱい。のぞき込みなどを足すときは `SerializeInput` の幅を広げる
 - 向きは参加者の側でも 16 ビットに丸めてから計算する。丸めないと、部屋とわずかにずれ続ける
 - 参加者の動きをまとめて送らない (`CanCombineWith` は false)。刻みが変わると結果がずれる
-- カプセルの底は丸いが、`bUseFlatBaseForFloorChecks` で円柱のように床を調べる。段差の場面は Godot 版と同じ条件で通っている
+- カプセルの底は丸いが、`bUseFlatBaseForFloorChecks` で円柱のように床を調べる。段差の場面は移植の時と同じ条件で通っている
 - 体は床から約 2 cm 浮いて立つ (エンジンの決まり)。高さのテストの許す幅に入れる
 
 ## 確かめ方

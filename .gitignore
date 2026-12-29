@@ -1,9 +1,1 @@
-# Godot の自動生成ファイル
-.godot/
-# エンジン本体(サイズが大きいため管理しない)
-/godot/
-# 書き出したゲーム
-/build/
-
-# GodotSteam の DLL を読み込むときに Godot が作る一時的な写し
-addons/godotsteam/**/~*
+# Unreal 版の生成物は unreal/.gitignore

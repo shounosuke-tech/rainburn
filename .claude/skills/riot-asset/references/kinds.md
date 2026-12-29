@@ -45,9 +45,9 @@
 ## Audio (音)
 
 - `.wav` を1つ置く。名前は JSON の `*_sound` と同じ (例: `shoot_rifle`)。ほかに `hit`、`headshot`、`down`、`wall`、`empty`、`player_hurt`、`punch`、`kick` など。一覧は `RiotEffects.cpp`
-- 出来上がると、Godot 版の音の代わりに鳴る。くり返す音は `asset.json` の `loop` を true
+- 出来上がると、仮の音 (`/Game/Audio`) の代わりに鳴る。くり返す音は `asset.json` の `loop` を true
 - モノラル。頭に無音を入れない。撃った瞬間から遅れて聞こえる
-- 銃声と手応えの音は `unreal/tools/sound/make.py` の計算で作る。入れ方と動かし方はファイルの頭。大きさは `GOAL` の値 (Godot 版の音を測って写した物) に自動でそろうので、釣り合いは崩れない。新しい音は `GOAL` に値を足す
+- 銃声と手応えの音は `unreal/tools/sound/make.py` の計算で作る。入れ方と動かし方はファイルの頭。大きさは `GOAL` の値 (遊んで決めた釣り合い。元は Godot 版の音を測った値) に自動でそろうので、釣り合いは崩れない。新しい音は `GOAL` に値を足す
 - くり返す音は `LOOPS` に入れる。頭と終わりを絞らず、響きも足さない。高さは長さの整数倍にし、雑音は1周の長さで作る
 - AI は音を聞けない。大きさ、長さ、高さの分布だけを測り、よしあしは人に聞いてもらう
 - AI で合成、生成した音は `about.json` の `ai` を true にする

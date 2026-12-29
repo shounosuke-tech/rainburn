@@ -5,7 +5,7 @@ description: 武器、キャラクター、技 (スキルと ULT)、ボットの
 
 # 撃ち合い
 
-仕様と数値の表は GDD 6-2 (銃)、12-2 (ボット)、12-5 (キャラクター)、12-6 (技)。数値は `unreal/Content/Data/` の `weapons.json`、`characters.json`、`abilities.json`、`bot.json`、`fists.json`。
+仕様と数値の表は GDD 5章 (銃)、7章 (ボット)、10章 (キャラクター)、11章 (技)。数値は `unreal/Content/Data/` の `weapons.json`、`characters.json`、`abilities.json`、`bot.json`、`fists.json`。
 
 ## 釣り合いの考え方
 

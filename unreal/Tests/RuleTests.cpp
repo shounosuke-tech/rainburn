@@ -37,7 +37,7 @@ TEST(Data_Maps)
 	for (const std::string& name : live_data().versus.maps)
 	{
 		const Json map = read_json("Content/Data/maps/" + name + ".json");
-		CHECK_MSG(map["spawns"].size() >= 8, name + ": 復活地点は8か所以上 (GDD 12-4)");
+		CHECK_MSG(map["spawns"].size() >= 8, name + ": 復活地点は8か所以上 (GDD 9章)");
 		CHECK_MSG(map["shapes"].size() > 10 && map["guns"].size() > 0, name);
 		for (const Json& gun : map["guns"].array)
 		{
@@ -87,7 +87,7 @@ TEST(Motion_Invariants)
 		v = motion::air_velocity(v, motion::wish_direction(0.0, 1.0, i * 0.02), s, 1.0 / 60.0);
 	}
 	CHECK(v.length() <= s.sprint_speed + 1e-6);
-	// 入力をやめてから 0.1 秒以内に止まる (GDD 5章)。
+	// 入力をやめてから 0.1 秒以内に止まる (GDD 4章)。
 	Vec3 stop{s.sprint_speed, 0.0, 0.0};
 	for (int i = 0; i < 6; ++i) { stop = motion::ground_velocity(stop, {}, 0.0, s, 1.0 / 60.0); }
 	CHECK(stop.is_zero());

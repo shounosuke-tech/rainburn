@@ -59,7 +59,7 @@ powershell -File unreal/tools/dev.ps1 play rooftop
 | スキル / ULT | Q / Z |
 | 一時停止 | Esc |
 
-壁ジャンプ、壁登り、よじ登り、タップストレイフの操作は [GDD.md](GDD.md) の5章。キーは「設定」で変えられる。
+壁ジャンプ、壁登り、よじ登り、タップストレイフの操作は [GDD.md](GDD.md) の4章。キーは「設定」で変えられる。
 
 ## ほかの PC の人に遊んでもらう
 

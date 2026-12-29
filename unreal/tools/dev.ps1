@@ -18,14 +18,12 @@
     art list         素材の担当、状態、権利の一覧
     editor           エディタを開く (Unreal MCP の接続先)
     package [構成]   ほかの PC で遊べる形に書き出す (unreal/Build/Package/Windows をフォルダごと渡す)。構成は Shipping が既定。記録を残して調べるなら Development
-    golden           Godot 版から正解の値を作り直す
   失敗すると終了コードは 0 以外になる。記録は unreal/Saved/dev/ に残る。
 #>
 param([Parameter(Position = 0)][string]$Command = 'help', [Parameter(Position = 1)][string]$Filter = '', [Parameter(Position = 2)][string]$Asset = '')
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $Root = Split-Path $PSScriptRoot -Parent
-$Repo = Split-Path $Root -Parent
 $Project = Join-Path $Root 'Riot.uproject'
 $Out = Join-Path $Root 'Saved\dev'
 New-Item -ItemType Directory -Force $Out | Out-Null
@@ -266,15 +264,6 @@ switch ($Command) {
             [IO.File]::WriteAllText("$Root\Build\Package\Windows\Riot\Binaries\Win64\steam_appid.txt", "$id")
             Write-Host "package: $Root\Build\Package\Windows"
         }
-    }
-    'golden' {
-        $godot = "$Repo\godot\Godot_v4.7.2-stable_win64_console.exe"
-        if (-not (Test-Path $godot)) {
-            # 正解の値は unreal/Tests/golden に凍結してあるので、Godot 版がなくてもテストは通る。
-            Write-Host "golden: Godot 版がない ($godot)。正解の値は作り直せない"
-            exit 1
-        }
-        $code = Invoke-Logged 'golden' $godot @('--headless', '--path', "`"$Repo`"", '-s', 'unreal/tools/export_from_godot.gd') 'ERROR|書き出し'
     }
     default { Get-Help $PSCommandPath | Out-Host; $code = 1 }
 }

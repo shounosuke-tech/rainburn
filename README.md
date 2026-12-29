@@ -1,10 +1,9 @@
 # RAINBURN
 
-近未来の裏街で撃ち合う FPS。オンライン対戦 (最大8人、ボットあり) と1人用モードがある。Steam での販売を目指している。
+近未来の裏街で撃ち合う FPS。オンライン対戦 (最大8人、ボットあり)。Steam での販売を目指している。
 
-- 作っているのは Unreal 版 (`unreal/`)。Unreal Engine 5.9、C++、Windows
-- それ以外のフォルダは Godot 版。仕様の見本として残してあり、変えない
-- 仕様は [docs/GDD.md](docs/GDD.md)、移行の計画と決定は [docs/UNREAL_MIGRATION.md](docs/UNREAL_MIGRATION.md)
+- ゲームは `unreal/` にある。Unreal Engine 5.9、C++、Windows
+- 仕様は [docs/GDD.md](docs/GDD.md)。Godot 版から移した経緯と決定は [docs/UNREAL_MIGRATION.md](docs/UNREAL_MIGRATION.md) (Godot 版は 2026-12-29 に消した)
 
 ## 始め方
 

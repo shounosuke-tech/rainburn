@@ -1,7 +1,6 @@
 * text=auto eol=lf
 *.png binary
 *.wav binary
-*.translation binary
 # Unreal 版の大きなファイルは Git LFS で管理する (初めての PC では git lfs install)
 *.uasset filter=lfs diff=lfs merge=lfs -text
 *.umap filter=lfs diff=lfs merge=lfs -text
