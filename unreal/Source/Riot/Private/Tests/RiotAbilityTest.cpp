@@ -286,4 +286,42 @@ bool FRiotAbilityDeploy::RunTest(const FString& Parameters)
 	return true;
 }
 
+// 壁ぎわで続けて置くと、体に重なって出る。挟まれずに歩いて出られ、出た後は止まる。
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRiotAbilityDeployOnBody, "Riot.Ability.DeployOnBody", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FRiotAbilityDeployOnBody::RunTest(const FString& Parameters)
+{
+	FDuel Room;
+	Room.Become("android");
+	Room.Stand(-1.0);
+	Room.Wait(0.1);
+	const FVector From = Room.A().GetActorLocation();
+	FHitResult Hit;
+	FVector Ahead = Room.Forward;
+	for (double Way = 0.0; Way < 360.0; Way += 15.0)
+	{
+		Ahead = FRotator(0.0, Way, 0.0).Vector();
+		if (Room.World->LineTraceSingleByChannel(Hit, From, From + Ahead * 10000.0, ECC_Visibility) && FMath::Abs(Hit.ImpactNormal | Ahead) > 0.99) { break; }
+	}
+	const double Radius = Room.A().GetSimpleCollisionRadius();
+	const FVector Start = Hit.ImpactPoint - Ahead * (Radius + 3.0);
+	Room.A().SetActorLocation(Start, false, nullptr, ETeleportType::TeleportPhysics);
+	Room.Move.yaw = FMath::DegreesToRadians(Ahead.Rotation().Yaw);
+	ARiotDeployable* Wall = ARiotDeployable::Place(Room.A(), riot::AbilitySlot::Skill, Room.Move.yaw);
+	TestTrue(TEXT("体に重なって出る"), FVector::Dist2D(Wall->GetActorLocation(), Start) < Radius);
+	// 防壁に挟まれた体の上へ、向きを変えてもう2つ。
+	ARiotDeployable::Place(Room.A(), riot::AbilitySlot::Skill, Room.Move.yaw + riot::Pi * 0.25);
+	ARiotDeployable::Place(Room.A(), riot::AbilitySlot::Ult, Room.Move.yaw);
+	Room.Move.forward = -1;
+	Room.Send();
+	Room.Wait(1.0);
+	const double Out = (Start - Room.A().GetActorLocation()) | Ahead;
+	TestTrue(FString::Printf(TEXT("歩いて出られる (%.0f cm)"), Out), Out > 150.0);
+	Room.Move.forward = 1;
+	Room.Send();
+	Room.Wait(1.2);
+	const double Left = (Wall->GetActorLocation() - Room.A().GetActorLocation()) | Ahead;
+	TestTrue(FString::Printf(TEXT("出た後は止まる (%.0f cm)"), Left), Left > Radius - 2.0);
+	return true;
+}
+
 #endif

@@ -18,6 +18,8 @@ class RIOT_API URiotGunView : public USceneComponent
 	GENERATED_BODY()
 
 public:
+	// 揺れが数えた歩数。自分の足音を合わせる
+	int32 GetFootfalls() const { return Sway.footfalls(); }
 	URiotGunView();
 
 	// カメラの位置が決まった後に呼び、手元の銃を置く。

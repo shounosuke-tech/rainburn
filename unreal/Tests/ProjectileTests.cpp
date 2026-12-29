@@ -321,6 +321,23 @@ TEST(Bot_Rocket)
 	CHECK(dry.combat.loadout.hand == 0);
 }
 
+TEST(Bot_SpecialTriggers)
+{
+	const NavGrid grid = plain();
+	const auto shots = [&](const char* name, double distance) {
+		Guard guard(grid, distance);
+		guard.combat.equip(1, gun_index(name), 6);
+		int fired = 0;
+		for (double time = 0.0; time < 6.0; time += Step) { fired += guard.step().fired && guard.combat.loadout.hand == 1; }
+		return std::make_pair(fired, guard.orders.pitch);
+	};
+	CHECK(shots("burst", 9.0).first >= 6);
+	CHECK(shots("railgun", 9.0).first >= 2);
+	// 弧を描く弾は、同じ距離のまっすぐな弾より上を狙う。
+	const auto lob = shots("launcher", 14.0), flat = shots("rocket", 14.0);
+	CHECK(lob.first >= 2 && lob.second > flat.second + 0.05);
+}
+
 TEST(Bot_Throws)
 {
 	const NavGrid grid = plain();

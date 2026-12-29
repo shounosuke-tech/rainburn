@@ -1,0 +1,15 @@
+{
+	"materials": {
+		"Shell": {"color": "#B9BAC2", "roughness": 0.55, "wear": 0.55, "wear_color": "#6C6A74", "wear_metal": 0.0, "grime": 0.45, "bump": 0.9, "rim": 0.2},
+		"Metal": {"color": "#33323C", "metallic": 0.55, "roughness": 0.5, "wear": 0.6, "wear_color": "#85868F", "grime": 0.35, "bump": 0.8, "rim": 0.15},
+		"Polymer": {"color": "#17161D", "roughness": 0.65, "wear": 0.3, "wear_color": "#4A4854", "wear_metal": 0.0, "grime": 0.3, "bump": 1.2, "rim": 0.3},
+		"Steel": {"color": "#8C8E98", "metallic": 1.0, "roughness": 0.28, "wear": 0.4, "grime": 0.5},
+		"Light": {"color": "#8AB4FF", "glow": 8.0}
+	},
+	"sockets": {
+		"Muzzle": [37.4, 0, 0],
+		"Sight": [-5.0, 0, 7.2],
+		"GripR": [-6.5, 0, -8.6],
+		"GripL": [17.0, 0, -4.6]
+	}
+}

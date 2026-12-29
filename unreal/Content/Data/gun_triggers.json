@@ -1,0 +1,16 @@
+{
+	"burst": {
+		"burst_count": 3,
+		"burst_rate": 15.0,
+		"charge_time": 0.0,
+		"charge_sound": "",
+		"pierces": false
+	},
+	"railgun": {
+		"burst_count": 1,
+		"burst_rate": 0.0,
+		"charge_time": 0.7,
+		"charge_sound": "charge_railgun",
+		"pierces": true
+	}
+}

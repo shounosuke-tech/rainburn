@@ -5,6 +5,8 @@
 #include "RiotCore/HitTest.h"
 #include "Test.h"
 
+#include <cmath>
+
 using namespace riot;
 using namespace test;
 
@@ -97,6 +99,19 @@ TEST(Nav_Shapes)
 	CHECK(grid.find_path(from, {-8, 8, 2}).empty());
 }
 
+TEST(Nav_ThinWalls)
+{
+	// ます目より薄い壁や手すりも、どこに立っていても突き抜けない。
+	for (double at = 0.0; at < 0.25; at += 0.03)
+	{
+		MapData map;
+		map.shapes = {box({0, 0, -0.25}, {12, 12, 0.5}), box({at, -1, 0.5}, {0.1, 10, 1.0})};
+		map.spawns = {{{-3, 0, 0}, 0.0}};
+		const NavGrid grid(map, 0.35);
+		CHECK_MSG(length_of({-3, -4, 0}, grid.find_path({-3, -4, 0}, {3, -4, 0})) > 12.0, std::to_string(at));
+	}
+}
+
 TEST(Nav_Maps)
 {
 	for (const std::string& name : live_data().versus.maps)
@@ -113,6 +128,17 @@ TEST(Nav_Maps)
 		int climbed = 0;
 		for (const MapGun& gun : map.guns) { climbed += !grid.is_reachable(gun.pos); }
 		CHECK_MSG(climbed <= 1, name + ": 歩いて取りに行けない銃 " + std::to_string(climbed));
+		// 重なって置くと、片方が見えず、まとめて拾える。
+		for (size_t i = 0; i < map.guns.size(); ++i)
+		{
+			for (size_t j = i + 1; j < map.guns.size(); ++j)
+			{
+				const Vec3& a = map.guns[i].pos;
+				const Vec3& b = map.guns[j].pos;
+				const double apart = std::hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+				CHECK_MSG(apart >= 2.5, name + ": " + map.guns[i].gun + " と " + map.guns[j].gun + " が近すぎる " + text(a));
+			}
+		}
 		for (int i = 0; i < 50; ++i) { CHECK_MSG(grid.is_reachable(grid.random_point(i / 50.0)), name); }
 	}
 }
@@ -216,6 +242,37 @@ TEST(Bot_LeavesCrate)
 	CHECK_MSG(walker.senses.feet.length() > 2.0, text(walker.senses.feet));
 }
 
+TEST(Bot_FetchesAmmo)
+{
+	// 弾が尽きたら、弾の箱に触れる所まで行く。手前で着いたことにして立ち尽くさない。
+	MapData map;
+	map.shapes = {box({0, 0, -0.25}, {30, 30, 0.5})};
+	const NavGrid grid(map, live_data().player.max_step_height);
+	Walker walker(grid, 5);
+	walker.combat.loadout.held().ammo = walker.combat.loadout.held().reserve = 0;
+	FloorItem item;
+	item.pos = {6, 3, 0};
+	walker.senses.ammo = {item.pos};
+	bool touched = false;
+	for (double time = 0.0; time < 4.0 && !touched; time += Step)
+	{
+		walker.step(Step);
+		touched = item.is_touched(walker.senses.feet);
+	}
+	CHECK_MSG(touched, text(walker.senses.feet));
+
+	// 触れない所の箱 (台の上など) は、しばらくあきらめて歩き回る。
+	walker.senses.ammo = {{6, 3, 1.5}};
+	walker.senses.feet = {6, 3, 0};
+	double farthest = 0.0;
+	for (double time = 0.0; time < 6.0; time += Step)
+	{
+		walker.step(Step);
+		farthest = std::max(farthest, (walker.senses.feet - Vec3{6, 3, 0}).length());
+	}
+	CHECK_MSG(farthest > 4.0, std::to_string(farthest));
+}
+
 TEST(Bot_Fights)
 {
 	MapData map;
@@ -249,6 +306,60 @@ TEST(Bot_Fights)
 	CHECK(first_shot >= live_data().bot.reaction_time - Step * 2);
 	// 当て過ぎず、外し過ぎない。
 	CHECK_MSG(shots > 100 && hits > shots * 0.3 && hits < shots * 0.95, std::to_string(shots) + " 発中 " + std::to_string(hits));
+}
+
+TEST(Bot_PushesOn)
+{
+	// 両側がふさがれて横に動けない撃ち合いでは、押し続けずに相手の方へ進む。
+	MapData map;
+	map.shapes = {box({0, 0, -0.25}, {60, 60, 0.5})};
+	const NavGrid grid(map, 0.35);
+	Walker walker(grid, 2);
+	walker.frozen = true;
+	const Vec3 enemy{live_data().bot.fight_distance, 0, 0};
+	walker.senses.enemies = {{3, enemy, enemy + Vec3{0, 0, 0.9}}};
+	walker.senses.is_clear = [](size_t) { return true; };
+	int ahead = 0;
+	for (double time = 0.0; time < 3.0; time += Step) { ahead += walker.step(Step).move.forward > 0; }
+	CHECK_MSG(ahead > 30, std::to_string(ahead));
+
+	// 真上の階から撃たれたら、真下にいるだけで着いたことにして忘れない。
+	const NavGrid two(live_map("chemical"), live_data().player.max_step_height);
+	const Vec3 above = two.closest({-1.0, 5.0, 4.0});
+	Walker below(two, 1);
+	below.frozen = true;
+	below.senses.feet = two.closest({above.x, above.y, 0.0});
+	CHECK(above.z > 3.5 && below.senses.feet.z < 0.5 && !two.find_path(below.senses.feet, above).empty());
+	below.bot.hurt(above);
+	for (int i = 0; i < 10; ++i) { below.step(Step); }
+	CHECK(below.bot.brain.state != BotBrain::State::Roam);
+}
+
+TEST(Bot_BacksOff)
+{
+	// 道にない物 (防壁や砲台) が行く手をふさいでも、押し続けずに下がって回り込む。
+	MapData map;
+	map.shapes = {box({0, 0, -0.25}, {60, 60, 0.5})};
+	const NavGrid grid(map, 0.35);
+	for (uint64_t seed = 1; seed <= 20; ++seed)
+	{
+		Walker walker(grid, seed);
+		// x が 0 より先へは進めない。
+		double pressed_on = 0.0, longest = 0.0;
+		walker.senses.feet = {-1, 0, 0};
+		walker.bot.hurt({9, 0, 0});
+		for (double time = 0.0; time < 8.0; time += Step)
+		{
+			const Vec3 before = walker.senses.feet;
+			walker.step(Step);
+			if (walker.senses.feet.x > 0.0 && std::abs(walker.senses.feet.y) < 1.2) { walker.senses.feet = before; }
+			const double moved = (walker.senses.feet - before).length();
+			walker.senses.speed = moved / Step;
+			pressed_on = moved < 0.005 ? pressed_on + Step : 0.0;
+			longest = std::max(longest, pressed_on);
+		}
+		CHECK_MSG(longest < 2.5, std::to_string(longest));
+	}
 }
 
 TEST(Bot_Senses)

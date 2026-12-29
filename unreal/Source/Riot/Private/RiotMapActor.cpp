@@ -113,6 +113,8 @@ void ARiotMapActor::OnRep_MapName()
 	}
 	Layout = riot::MapLayout(Map, LayoutCell, false);
 	TMap<UInstancedStaticMeshComponent*, TArray<FTransform>> Parts;
+	BoxShapes.Reset();
+	CylinderShapes.Reset();
 	for (const riot::MapShape& Shape : Map.shapes)
 	{
 		UInstancedStaticMeshComponent* Part = Boxes;
@@ -122,6 +124,9 @@ void ARiotMapActor::OnRep_MapName()
 		case riot::MapShape::Kind::Cylinder: Part = Cylinders; break;
 		case riot::MapShape::Kind::Box: Part = Shape.solid ? Boxes : Decorations; break;
 		}
+		const int32 Index = static_cast<int32>(&Shape - Map.shapes.data());
+		if (Part == Boxes) { BoxShapes.Add(Index); }
+		if (Part == Cylinders) { CylinderShapes.Add(Index); }
 		// 元の形は、どの向きにも 100 cm。大きさ (m) がそのまま倍率になる。
 		const FMatrix Axes(RiotUnits::DirectionToUnreal(Shape.axes[0]), RiotUnits::DirectionToUnreal(Shape.axes[1]), RiotUnits::DirectionToUnreal(Shape.axes[2]), FVector::ZeroVector);
 		Parts.FindOrAdd(Part).Add(FTransform(Axes.ToQuat(), RiotUnits::ToUnreal(Shape.pos), RiotUnits::DirectionToUnreal(Shape.size)));
@@ -153,6 +158,16 @@ void ARiotMapActor::OnRep_MapName()
 		}
 	}
 	UE_LOG(LogRiotMap, Log, TEXT("マップ %s: 形 %d 個"), *MapName.ToString(), static_cast<int32>(Map.shapes.size()));
+}
+
+FName ARiotMapActor::StepAt(const FVector& Feet) const
+{
+	if (!Dressing) { return NAME_None; }
+	FHitResult Hit;
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(RiotStep), false);
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, Feet + FVector(0.0, 0.0, 30.0), Feet - FVector(0.0, 0.0, 60.0), ECC_Visibility, Params)) { return NAME_None; }
+	const TArray<int32>* Shapes = Hit.GetComponent() == Boxes ? &BoxShapes : Hit.GetComponent() == Cylinders ? &CylinderShapes : nullptr;
+	return Shapes && Shapes->IsValidIndex(Hit.Item) && Dressing->Steps.IsValidIndex((*Shapes)[Hit.Item]) ? Dressing->Steps[(*Shapes)[Hit.Item]] : NAME_None;
 }
 
 void ARiotMapActor::EndPlay(const EEndPlayReason::Type Reason)

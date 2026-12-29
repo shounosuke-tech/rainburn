@@ -1,0 +1,8 @@
+{
+	"materials": {
+		"Stone": {"color": "#5F5A50", "roughness": 0.9, "metallic": 0.0, "wear": 0.6, "wear_color": "#8E8778", "wear_metal": 0.0, "grime": 0.6, "bump": 1.1},
+		"Bronze": {"color": "#7A5A34", "roughness": 0.45, "metallic": 0.6, "wear": 0.6, "wear_color": "#C49A5E", "wear_metal": 0.0, "grime": 0.6, "bump": 1.1},
+		"Fire": {"color": "#FF8A30", "glow": 14.0}
+	},
+	"sockets": {}
+}

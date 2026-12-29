@@ -225,7 +225,7 @@ bool URiotWeaponComponent::CheckDashHit(const riot::motion::MoveState& Move, dou
 	return true;
 }
 
-URiotWeaponComponent::FShotHit URiotWeaponComponent::Resolve(const riot::Vec3& From, const riot::Vec3& To, bool bIncludeSelf, double ViewTime) const
+URiotWeaponComponent::FShotHit URiotWeaponComponent::Resolve(const riot::Vec3& From, const riot::Vec3& To, bool bIncludeSelf, double ViewTime, TConstArrayView<int32> Skip) const
 {
 	FShotHit Result;
 	double Nearest = (To - From).length();
@@ -256,7 +256,7 @@ URiotWeaponComponent::FShotHit URiotWeaponComponent::Resolve(const riot::Vec3& F
 	{
 		const URiotBodyComponent* Body = Bodies[i];
 		const bool bSelf = Body->GetOwner() == GetOwner();
-		if (bSelf && !bIncludeSelf)
+		if ((bSelf && !bIncludeSelf) || Skip.Contains(i))
 		{
 			continue;
 		}
@@ -314,18 +314,28 @@ void URiotWeaponComponent::Shoot(const riot::WeaponSettings& Gun, int32 GunIndex
 
 	const double Time = riot::rewind_time(ViewTime, GetWorld()->GetTimeSeconds(), Data().net.max_rewind);
 	const double Spread = riot::ballistics::spread_at(Gun, AimAmount);
-	const auto Find = [&](const riot::Vec3& From, const riot::Vec3& To, bool bBounced) { return Resolve(From, To, bBounced && Gun.hits_self_after_bounce, Time); };
+	// 突き抜ける弾: 当たった人を除いて、同じ弾道をもう一度調べる。壁と置いた物では止まる。
+	TArray<int32> Pierced;
+	const auto Find = [&](const riot::Vec3& From, const riot::Vec3& To, bool bBounced) { return Resolve(From, To, bBounced && Gun.hits_self_after_bounce, Time, Pierced); };
 	const TArray<TObjectPtr<URiotBodyComponent>>& Bodies = GetWorld()->GetSubsystem<URiotWorld>()->Bodies;
 	bool bHit = false, bDowned = false, bWeak = false;
 	FVector At = FVector::ZeroVector;
 	for (int32 Pellet = 0; Pellet < Gun.pellets; ++Pellet)
 	{
 		const riot::Vec3 Direction = riot::ballistics::spread_direction(Aim, Spread, riot::ballistics::seed_for(Shot, Pellet));
-		for (const riot::ballistics::Segment& Segment : riot::ballistics::trace(Find, Eye, Direction, Gun.max_range, Gun.bounces))
+		Pierced.Reset();
+		std::vector<riot::ballistics::Segment> Path = riot::ballistics::trace(Find, Eye, Direction, Gun.max_range, Gun.bounces);
+		for (size_t i = 0; i < Path.size(); ++i)
 		{
+			const riot::ballistics::Segment Segment = Path[i];
 			if (!Segment.hit.body)
 			{
 				continue;
+			}
+			if (Gun.trigger.pierces && Segment.hit.target < FirstDeployable)
+			{
+				Pierced.Add(Segment.hit.target);
+				for (const riot::ballistics::Segment& Next : riot::ballistics::trace(Find, Eye, Direction, Gun.max_range, Gun.bounces)) { Path.push_back(Next); }
 			}
 			const int32 Damage = riot::ballistics::shot_damage(Gun, Segment.distance, Segment.hit.weak);
 			if (Segment.hit.target >= FirstDeployable)
@@ -501,7 +511,10 @@ void URiotWeaponComponent::ShowShot(const riot::WeaponSettings& Gun, int32 Shot,
 	}
 	const double Spread = riot::ballistics::spread_at(Gun, AimAmount);
 	const double Now = GetWorld()->GetTimeSeconds();
-	const auto Find = [&](const riot::Vec3& From, const riot::Vec3& To, bool) { return Resolve(From, To, false, Now); };
+	// 突き抜ける弾の光の筋は、人を通り越して壁まで伸ばす。
+	TArray<int32> Through;
+	for (int32 i = 0; Gun.trigger.pierces && i < GetWorld()->GetSubsystem<URiotWorld>()->Bodies.Num(); ++i) { Through.Add(i); }
+	const auto Find = [&](const riot::Vec3& From, const riot::Vec3& To, bool) { return Resolve(From, To, false, Now, Through); };
 	const FLinearColor BeamColor(FColor::FromHex(UTF8_TO_TCHAR(Gun.beam_color.c_str())));
 	bool bWall = false, bBody = false;
 	for (int32 Pellet = 0; Pellet < Gun.pellets; ++Pellet)
@@ -709,6 +722,33 @@ void URiotWeaponComponent::UpdateSpinSound(double DeltaTime)
 	}
 }
 
+void URiotWeaponComponent::UpdateChargeSound()
+{
+	const URiotBodyComponent* Body = GetCharacter()->GetBody();
+	const riot::Loadout& Loadout = GetCombat().loadout;
+	const bool bProxy = GetOwner()->GetLocalRole() == ROLE_SimulatedProxy;
+	const bool bCharging = Body->IsAlive() && (bProxy ? Body->IsShownCharging() : !Loadout.is_holstered() && Loadout.held().charge > 0.0);
+	if (!bCharging)
+	{
+		if (ChargeAudio && ChargeAudio->IsPlaying()) { ChargeAudio->Stop(); }
+		return;
+	}
+	if (ChargeAudio && ChargeAudio->IsPlaying()) { return; }
+	const std::string Sound = bProxy ? Body->ShownGunSettings().trigger.charge_sound : Loadout.held().get_settings().trigger.charge_sound;
+	if (!ChargeAudio)
+	{
+		ChargeAudio = NewObject<UAudioComponent>(GetOwner());
+		ChargeAudio->SetupAttachment(GetOwner()->GetRootComponent());
+		ChargeAudio->bAutoActivate = false;
+		ChargeAudio->bAllowSpatialization = !IsLocal();
+		ChargeAudio->AttenuationSettings = IsLocal() ? nullptr : GetEffects()->GetAttenuation();
+		ChargeAudio->RegisterComponent();
+	}
+	ChargeAudio->SetSound(GetEffects()->FindSound(Sound));
+	ChargeAudio->SetVolumeMultiplier(URiotEffects::GetVolume());
+	ChargeAudio->Play();
+}
+
 void URiotWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
@@ -724,6 +764,7 @@ void URiotWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 		return;
 	}
 	UpdateSpinSound(DeltaTime);
+	UpdateChargeSound();
 	if (!IsLocal())
 	{
 		return;

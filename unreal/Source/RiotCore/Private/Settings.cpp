@@ -133,6 +133,8 @@ RIOT_READER(NetSettings, RIOT_NET_FIELDS)
 RIOT_READER(ProjectileSettings, RIOT_PROJECTILE_FIELDS)
 RIOT_READER(ThrowSettings, RIOT_THROW_FIELDS)
 RIOT_READER(MusicSettings, RIOT_MUSIC_FIELDS)
+RIOT_READER(TriggerSettings, RIOT_TRIGGER_FIELDS)
+RIOT_READER(FootstepSettings, RIOT_FOOTSTEP_FIELDS)
 RIOT_READER(SwaySettings, RIOT_SWAY_FIELDS)
 RIOT_READER(GunMotionSettings, RIOT_GUN_MOTION_FIELDS)
 #undef RIOT_READER
@@ -202,7 +204,7 @@ std::string data_fingerprint(const std::map<std::string, std::string>& files)
 const std::vector<std::string>& game_data_files()
 {
 	static const std::vector<std::string> Files = {
-		"player.json", "versus.json", "fists.json", "bot.json", "net.json", "music.json", "gun_motion.json", "weapons.json", "characters.json", "abilities.json", "projectiles.json"};
+		"player.json", "versus.json", "fists.json", "bot.json", "net.json", "music.json", "gun_motion.json", "weapons.json", "characters.json", "abilities.json", "projectiles.json", "gun_triggers.json", "footsteps.json"};
 	return Files;
 }
 
@@ -277,6 +279,15 @@ GameData load_game_data(const std::map<std::string, std::string>& files, std::ve
 			if (const auto found = data.weapons.find(gun); found != data.weapons.end()) { found->second.projectile = projectile.string; }
 		}
 	}
+	std::map<std::string, TriggerSettings> triggers;
+	read_all(parsed["gun_triggers.json"], "gun_triggers", triggers, errors);
+	for (const auto& [gun, trigger] : triggers)
+	{
+		// 銃の名前の書き間違いは、単体テスト (Data_Triggers) が見つける。
+		if (const auto found = data.weapons.find(gun); found != data.weapons.end()) { found->second.trigger = trigger; }
+	}
+	read(parsed["footsteps.json"], "footsteps", data.footsteps, errors);
+	if (data.footsteps.surfaces.empty()) { errors.push_back("footsteps.surfaces: 1つ以上書く"); }
 	for (const std::string& name : data.throwing.throwables) { need_reference(data.projectiles, name, "projectiles.rules.throwables", errors); }
 	if (std::find(data.throwing.throwables.begin(), data.throwing.throwables.end(), data.throwing.start) == data.throwing.throwables.end()) { errors.push_back("projectiles.rules.start: throwables にない"); }
 

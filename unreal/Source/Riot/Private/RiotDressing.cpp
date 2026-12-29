@@ -87,10 +87,10 @@ UMaterialInterface* ARiotDressing::Look(const FString& Name) const
 	return Found ? Found->Get() : nullptr;
 }
 
-void ARiotDressing::Place(UMaterialInterface* With, const FVector& Center, const FVector& SizeM, const FQuat& Turn)
+void ARiotDressing::Place(UMaterialInterface* With, const FVector& Center, const FVector& SizeM, const FQuat& Turn, bool bRound)
 {
-	FBatch& Batch = Batches.FindOrAdd(TEXT("box/") + GetNameSafe(With));
-	Batch.Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube"));
+	FBatch& Batch = Batches.FindOrAdd((bRound ? TEXT("round/") : TEXT("box/")) + GetNameSafe(With));
+	Batch.Mesh = LoadObject<UStaticMesh>(nullptr, bRound ? TEXT("/Engine/BasicShapes/Cylinder") : TEXT("/Engine/BasicShapes/Cube"));
 	Batch.Look = With;
 	Batch.Places.Add(FTransform(Turn, Center, SizeM));
 }
@@ -177,6 +177,9 @@ bool ARiotDressing::Dress(FName MapName, const riot::MapData& Map)
 		UE_LOG(LogRiotDressing, Error, TEXT("%s を読めない: %s"), *Path, *Reader->GetErrorMessage());
 		return false;
 	}
+	// 踏む音: 材質の Step があればそれ、なければ金属板は metal、雨のマップの地面は wet、ほかは stone。
+	const bool bRain = Number(*Root, TEXT("rain")) > 0.0;
+	TMap<FString, FName> StepOf;
 	if (const FJsonObject* Materials = Child(*Root, TEXT("materials")))
 	{
 		for (const auto& [Name, Value] : Materials->Values)
@@ -185,8 +188,12 @@ bool ARiotDressing::Dress(FName MapName, const riot::MapData& Map)
 			UMaterialInterface* Parent = LoadObject<UMaterialInterface>(nullptr, *(TEXT("/Game/Art/Shared/") + Item.GetStringField(TEXT("parent"))));
 			if (!Parent) { return false; }
 			UMaterialInstanceDynamic* Made = UMaterialInstanceDynamic::Create(Parent, this);
+			FString Step = Number(Item, TEXT("Pattern"), -1.0) == 2.0 ? TEXT("metal") : bRain && Item.GetStringField(TEXT("parent")) == TEXT("M_Ground") ? TEXT("wet") : TEXT("stone");
+			Item.TryGetStringField(TEXT("Step"), Step);
+			StepOf.Add(FString(Name), FName(*Step));
 			for (const auto& [Key, Setting] : Item.Values)
 			{
+				if (Key == TEXT("Step")) { continue; }
 				double Amount = 0.0;
 				if (Setting->TryGetNumber(Amount)) { Made->SetScalarParameterValue(FName(*FString(Key)), static_cast<float>(Amount)); }
 				else if (Key != TEXT("parent")) { Made->SetVectorParameterValue(FName(*FString(Key)), Color(Setting->AsString())); }
@@ -201,9 +208,13 @@ bool ARiotDressing::Dress(FName MapName, const riot::MapData& Map)
 		if (Shape.name.starts_with("Building")) { Buildings.Add(&Shape); }
 	}
 	const TArray<FObject> Rules = Objects(*Root, TEXT("shapes")), Trims = Objects(*Root, TEXT("trims")), Facades = Objects(*Root, TEXT("facades"));
+	Steps.Reset();
 	for (const riot::MapShape& Shape : Map.shapes)
 	{
+		// 小物で着せた形 (箱、コンテナ、機械) は金属の音にする。
+		FName& Step = Steps.Add_GetRef(FName("metal"));
 		if (Shape.kind == riot::MapShape::Kind::Blocker) { continue; }
+		const bool bRound = Shape.kind == riot::MapShape::Kind::Cylinder;
 		const FString Name = UTF8_TO_TCHAR(Shape.name.c_str());
 		const FVector Center = RiotUnits::ToUnreal(Shape.pos), Size(Shape.size.x, Shape.size.y, Shape.size.z);
 		const FMatrix Axes(RiotUnits::DirectionToUnreal(Shape.axes[0]), RiotUnits::DirectionToUnreal(Shape.axes[1]), RiotUnits::DirectionToUnreal(Shape.axes[2]), FVector::ZeroVector);
@@ -243,7 +254,8 @@ bool ARiotDressing::Dress(FName MapName, const riot::MapData& Map)
 		}
 		else if (const FString With = Pick(Strings(**Rule, TEXT("materials")), Name); !With.IsEmpty())
 		{
-			Place(Look(With), Center, Size, Turn);
+			Place(Look(With), Center, Size, Turn, bRound);
+			if (const FName* Found = StepOf.Find(With)) { Step = *Found; }
 		}
 		const double Bottom = Center.Z - Size.Z * 50.0;
 		for (const FObject& Trim : Trims)
@@ -251,7 +263,7 @@ bool ARiotDressing::Dress(FName MapName, const riot::MapData& Map)
 			if (!Matches(Trim)) { continue; }
 			// z は底から。負なら上端から (m)
 			const double Z = Number(*Trim, TEXT("z")), Height = Number(*Trim, TEXT("height")), Out = Number(*Trim, TEXT("out")) * 2.0;
-			Place(Look(Trim->GetStringField(TEXT("material"))), FVector(Center.X, Center.Y, Bottom + ((Z < 0.0 ? Size.Z + Z : Z) + Height * 0.5) * 100.0), FVector(Size.X + Out, Size.Y + Out, Height), Turn);
+			Place(Look(Trim->GetStringField(TEXT("material"))), FVector(Center.X, Center.Y, Bottom + ((Z < 0.0 ? Size.Z + Z : Z) + Height * 0.5) * 100.0), FVector(Size.X + Out, Size.Y + Out, Height), Turn, bRound);
 		}
 		for (int32 Side = 0; Side < 4; ++Side)
 		{

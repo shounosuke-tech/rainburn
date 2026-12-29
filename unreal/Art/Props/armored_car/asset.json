@@ -1,0 +1,9 @@
+{
+	"materials": {
+		"Shell": {"color": "#6A6350", "roughness": 0.6, "metallic": 0.0, "wear": 0.6, "wear_color": "#B0A88C", "wear_metal": 0.0, "grime": 0.6, "bump": 1.1},
+		"Frame": {"color": "#2A2A30", "roughness": 0.55, "metallic": 0.2, "wear": 0.6, "wear_color": "#77787F", "wear_metal": 0.0, "grime": 0.6, "bump": 1.1},
+		"Glass": {"color": "#1E2C36", "metallic": 0.3, "roughness": 0.12},
+		"Neon": {"color": "#FFC46A", "glow": 4.0}
+	},
+	"sockets": {}
+}

@@ -1,0 +1,9 @@
+{
+	"materials": {
+		"Frame": {"color": "#33343F", "roughness": 0.5, "metallic": 0.3, "wear": 0.6, "wear_color": "#85868F", "wear_metal": 0.0, "grime": 0.6, "bump": 1.1},
+		"Box": {"color": "#6A5540", "roughness": 0.7, "metallic": 0.0, "wear": 0.6, "wear_color": "#B49A7A", "wear_metal": 0.0, "grime": 0.6, "bump": 1.1},
+		"Shell": {"color": "#3F5A5E", "roughness": 0.7, "metallic": 0.0, "wear": 0.6, "wear_color": "#92AEB0", "wear_metal": 0.0, "grime": 0.6, "bump": 1.1},
+		"Mark": {"color": "#C9C4B8", "roughness": 0.7, "metallic": 0.0, "wear": 0.6, "wear_color": "#5A4A44", "wear_metal": 0.0, "grime": 0.6, "bump": 1.1}
+	},
+	"sockets": {}
+}

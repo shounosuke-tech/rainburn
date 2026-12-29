@@ -135,7 +135,16 @@ private:
 	double path_wait = 0.0;
 	double roam_left = 0.0;
 	double stuck_time = 0.0;
+	// 撃ち合い中に動けないとき、左右に動く代わりに相手への道をたどる残り時間
+	double push_left = 0.0;
+	// 行く手をふさがれて下がる残り時間と、その向き
+	double back_left = 0.0;
+	Vec3 back_way;
 	double throw_wait = 0.0;
+	// 弾の箱を取りに行く途中か、触れる所まで詰める残り時間と、箱をあきらめている残り時間
+	bool fetching = false;
+	double fetch_left = 0.0;
+	double ammo_skip = 0.0;
 	// 押した回数 (CombatInput と同じ下2ビット)
 	CombatInput presses;
 };

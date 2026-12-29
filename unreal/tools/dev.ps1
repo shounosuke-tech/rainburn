@@ -7,7 +7,7 @@
     test [絞り込み]  Unreal の自動テスト (画面なし)。既定は Riot
     check            core → build → test をまとめて行う。完了報告の前に
     start            題名画面から、買った人と同じ始め方で起動する (設定、待合室、Steam)
-    play [マップ]    ボットとの試合を、窓で起動する (alley、rooftop、arena、datacenter、subway、docks、market)。環境変数 RIOT_BOTS=3 で数を変える。終わるときは Alt+F4
+    play [マップ]    ボットとの試合を、窓で起動する (alley、rooftop、arena、datacenter、subway、docks、market、chemical、ruins、depot)。環境変数 RIOT_BOTS=3 で数を変える。終わるときは Alt+F4
     range [マップ]   射撃場: 的だけを置き、N キーで全部の銃、M キーで全部のキャラクターを試せる (K キーで技をすぐ使える)
                      play、range、host、join は、環境変数 RIOT_CHARACTER=medic で自分のキャラクターを選べる
     host [マップ]    試合の部屋を、待合室なしで立てる (開発用。途中からでも入れる)。join の窓が入ると、ボットの席と入れ替わる

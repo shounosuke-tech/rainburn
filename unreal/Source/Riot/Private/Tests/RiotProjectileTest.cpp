@@ -6,6 +6,7 @@
 #include "RiotCloud.h"
 #include "RiotDataSubsystem.h"
 #include "RiotDeployable.h"
+#include "RiotMapActor.h"
 #include "RiotMovementComponent.h"
 #include "RiotProjectile.h"
 #include "RiotRoom.h"
@@ -24,7 +25,7 @@ const riot::ProjectileSettings& Shell(const char* Name) { return Data().projecti
 class FRange : public FRoom
 {
 public:
-	FRange() : FRoom(TEXT("RiotMap=arena?RiotBots=2"))
+	explicit FRange(int32 Bots = 2) : FRoom(FString::Printf(TEXT("RiotMap=arena?RiotBots=%d"), Bots))
 	{
 		for (ARiotCharacter* Body : Bodies()) { Body->GetController()->SetActorTickEnabled(false); }
 		Wait(Data().versus.spawn_protection_time + 0.2);
@@ -83,11 +84,15 @@ public:
 		Of(A()).take_throwable(KindOf(Name));
 		Press(Input.throw_presses);
 	}
-	void Rocket()
+	void Hold(const char* Gun)
 	{
 		const auto& Guns = Data().versus.weapons;
-		Of(A()).equip(1, static_cast<int32>(std::find(Guns.begin(), Guns.end(), "rocket") - Guns.begin()), 3);
+		Of(A()).equip(1, static_cast<int32>(std::find(Guns.begin(), Guns.end(), Gun) - Guns.begin()), 3);
 		Wait(1.0);
+	}
+	void Rocket()
+	{
+		Hold("rocket");
 		Press(Input.fire_presses);
 	}
 	// 飛んでいる物がなくなるまで。
@@ -140,6 +145,73 @@ bool FRiotRocketTest::RunTest(const FString& Parameters)
 		Top = FMath::Max(Top, Room.A().GetActorLocation().Z);
 	}
 	TestTrue(FString::Printf(TEXT("ロケットで跳べる (%.0f cm)"), Top - Floor), Top - Floor > 120.0);
+	return true;
+}
+
+// レールガン: 溜め終わるまで出ず、出た弾は並んだ2人を突き抜ける。
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRiotPierceTest, "Riot.Weapon.Pierce", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FRiotPierceTest::RunTest(const FString& Parameters)
+{
+	FRange Room(3);
+	const riot::WeaponSettings& Gun = Data().weapons.at("railgun");
+	if (!TestTrue(TEXT("空いた所がある"), Room.Stand(5.0))) { return false; }
+	ARiotCharacter& Behind = *Room.Bodies()[2];
+	Behind.SetActorLocation(Room.B().GetActorLocation() + Room.Forward * 200.0, false, nullptr, ETeleportType::TeleportPhysics);
+	Room.Hold("railgun");
+	const auto Pull = [&](double Seconds) {
+		Room.Input.fire = true;
+		Room.Press(Room.Input.fire_presses);
+		Room.Wait(Seconds);
+	};
+	Pull(Gun.trigger.charge_time * 0.6);
+	TestTrue(TEXT("溜めている"), FRange::Of(Room.A()).loadout.held().charge_share() > 0.3);
+	Room.Input.fire = false;
+	Room.Send();
+	Room.Wait(0.5);
+	TestEqual(TEXT("途中で離すと撃たない"), Room.Lost(Room.B()), 0);
+	Pull(Gun.trigger.charge_time + 0.1);
+	TestTrue(FString::Printf(TEXT("手前の人に当たる (%d)"), Room.Lost(Room.B())), Room.Lost(Room.B()) >= Gun.damage);
+	TestTrue(FString::Printf(TEXT("奥の人にも当たる (%d)"), Room.Lost(Behind)), Room.Lost(Behind) >= Gun.damage);
+	return true;
+}
+
+// 足音: 走ると鳴り、止まると鳴らない。床で音が変わる。
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRiotStepsTest, "Riot.Sound.Footsteps", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FRiotStepsTest::RunTest(const FString& Parameters)
+{
+	FRange Room;
+	if (!TestTrue(TEXT("空いた所がある"), Room.Stand(-1.0))) { return false; }
+	URiotBodyComponent& Body = *Room.A().GetBody();
+	Room.Wait(0.5);
+	const int32 Before = Body.StepCount;
+	Room.Wait(1.0);
+	TestEqual(TEXT("立っていると鳴らない"), Body.StepCount, Before);
+	riot::motion::MoveInput Move;
+	Move.yaw = FMath::DegreesToRadians(Room.Forward.Rotation().Yaw);
+	Move.forward = 1.0;
+	Room.A().GetRiotMovement()->SetMoveInput(Move);
+	Room.Wait(1.0);
+	TestTrue(FString::Printf(TEXT("走ると鳴る (%d 歩)"), Body.StepCount - Before), Body.StepCount - Before >= 2 && Body.StepCount - Before <= 6);
+	TestTrue(FString::Printf(TEXT("足音の名前 (%hs)"), Body.LastStep.c_str()), Body.LastStep.starts_with("step_"));
+
+	// 銃の置き場所と復活地点の床の、音の種類を数える。
+	TMap<FName, int32> Kinds;
+	for (const TCHAR* Map : {TEXT("alley"), TEXT("chemical"), TEXT("ruins")})
+	{
+		FRoom Other(FString::Printf(TEXT("RiotMap=%s?RiotBots=2"), Map));
+		riot::MapData Shapes;
+		ARiotMapActor::LoadMap(Map, Shapes);
+		for (const ARiotMapActor* Place : TActorRange<ARiotMapActor>(Other.World))
+		{
+			for (const auto& Spawn : Shapes.spawns)
+			{
+				const FName Kind = Place->StepAt(RiotUnits::ToUnreal(Spawn.pos));
+				TestTrue(FString::Printf(TEXT("%s の床の音が決まっている"), Map), !Kind.IsNone());
+				++Kinds.FindOrAdd(Kind);
+			}
+		}
+	}
+	for (const std::string& Surface : Data().footsteps.surfaces) { TestTrue(FString::Printf(TEXT("%hs の床がある"), Surface.c_str()), Kinds.Contains(FName(Surface.c_str()))); }
 	return true;
 }
 

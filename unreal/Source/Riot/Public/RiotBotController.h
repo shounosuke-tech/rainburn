@@ -21,4 +21,6 @@ public:
 
 private:
 	TOptional<riot::Bot> Bot;
+	// 前の更新での体の場所
+	FVector LastAt = FVector::ZeroVector;
 };

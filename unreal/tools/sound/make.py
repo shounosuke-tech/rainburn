@@ -513,16 +513,107 @@ def grenade_bounce(b):
     return clank(b, 0, 1250, 1.0, 0.1).drive(1.5).alley(0.18, 0.6)
 
 
+def shoot_revolver(b): return heavy(b, deep=48, deep_decay=0.13, punch=104, chest=520, chest_decay=0.07, crack=0.95, snap=3900, roar=0.6, roar_decay=0.24, bolt=0, drive=4.6, wet=0.42, size=1.3)
+def shoot_burst(b): return heavy(b, deep=58, deep_decay=0.06, punch=126, chest=620, chest_decay=0.036, crack=0.8, snap=4000, roar=0.28, roar_decay=0.11, bolt=0.26, bolt_at=0.028, bolt_pitch=1500, drive=3.8, wet=0.24, size=0.85)
+def shoot_marksman(b): return heavy(b, deep=42, deep_decay=0.13, punch=98, chest=460, chest_decay=0.075, crack=0.9, snap=3500, roar=0.7, roar_decay=0.28, bolt=0.32, bolt_at=0.055, bolt_pitch=860, drive=4.6, wet=0.45, size=1.5)
+def shoot_autoshotgun(b): return heavy(b, deep=42, deep_decay=0.12, punch=88, chest=400, chest_decay=0.08, crack=0.55, snap=2300, roar=0.5, roar_decay=0.18, bolt=0.5, bolt_at=0.06, bolt_pitch=640, drive=5.0, wet=0.36, size=1.15)
+
+
+def shoot_launcher(b):
+    """太い筒から押し出す、こもった一発。火薬の破裂は弱く、筒の鳴りを残す。"""
+    b.add(b.sweep(0.3, 330, 78, 0.02, 0.06, shape=2.2), 0, 1.6)
+    b.add(b.ring(0.25, [(196, 1), (402, 0.5), (611, 0.25)], 0.05), 0.002, 0.7)
+    b.add(b.noise(0.2, 180, 1500, 0.03), 0, 1.8)
+    return clank(b, 0.075, 760, 0.35).drive(2.6).alley(0.3, 0.9, 3000)
+
+
+def shoot_railgun(b):
+    """溜めた電気が一度に抜ける: 裂ける高音、底の一撃、長く残る帯電。"""
+    heavy(b, deep=34, deep_decay=0.2, punch=84, chest=420, chest_decay=0.08, crack=1.1, snap=4600, roar=0.7, roar_decay=0.32, bolt=0, drive=4.4, wet=0.4, size=1.6)
+    b.add(b.sweep(0.5, 6800, 240, 0.03, 0.11, shape=2.4), 0, 0.9)
+    t = b.time(0.9)
+    arc = (b.random.random(len(t)) < 0.014) * b.random.standard_normal(len(t))
+    return b.add(b.band(arc, 1800, 11000) * np.exp(-t / 0.26), 0.03, 2.2)
+
+
+def charge_railgun(b):
+    """溜める: 0.7 秒かけて上がり続ける。終わりが発射と重なるので、最後まで弱めない。"""
+    t = b.time(0.7)
+    k = t / 0.7
+    turn = 2 * np.pi * np.cumsum(140 * 9.0 ** k) / b.rate
+    b.add((np.sin(turn) + 0.5 * np.sin(2 * turn) + 0.3 * np.sin(3.02 * turn)) * (0.15 + 0.85 * k ** 1.5) * (0.75 + 0.25 * np.sin(2 * np.pi * (18 + 30 * k) * t)), 0, 0.5)
+    b.add(b.band(b.random.standard_normal(len(t)), 2500, 9000) * k ** 3, 0, 0.25)
+    return b.drive(1.5)
+
+
+# 足音: かかと、つま先の順に着く。床で変わるのは、低い打音の高さ、鳴り、ざらつき。
+def step(b, thud=110, thud_gain=1.0, low=250, high=2600, grit=1.0, grit_decay=0.016, roll=0.055):
+    vary = 0.92 + 0.16 * b.random.random()
+    b.add(b.sweep(0.1, thud * 2.1 * vary, thud * vary, 0.01, 0.024, attack=0.001, shape=1.6), 0, 1.2 * thud_gain)
+    b.add(b.noise(0.09, low, high, grit_decay, attack=0.001), 0, 1.1 * grit)
+    return b.add(b.noise(0.09, low * 1.6, high * 1.4, grit_decay * 0.8, attack=0.003), roll * vary, 0.55 * grit)
+
+
+def step_stone(b): return step(b).drive(1.5).alley(0.14, 0.6, 4500)
+
+
+def step_metal(b):
+    """鉄の板や格子: 薄い板が低く鳴り、すぐ止まる。"""
+    step(b, thud=140, low=500, high=4200, grit=0.7)
+    pitch = 310 * (0.9 + 0.2 * b.random.random())
+    b.add(b.ring(0.28, [(pitch, 1), (pitch * 1.62, 0.7), (pitch * 2.74, 0.45), (pitch * 4.3, 0.2)], 0.05), 0.001, 0.6)
+    return b.drive(1.5).alley(0.2, 0.7, 5000)
+
+
+def step_wet(b):
+    """雨の路面: 靴底の打音に、薄い水がはねる音。"""
+    step(b, low=300, high=2200, grit=0.7)
+    b.add(b.noise(0.16, 1500, 8500, 0.035, attack=0.008), 0.004, 0.7)
+    for _ in range(4):
+        pitch = 900 + 1500 * b.random.random()
+        b.add(b.sweep(0.04, pitch, pitch * 1.7, 0.012, 0.01), 0.03 + 0.09 * b.random.random(), 0.12)
+    return b.drive(1.4).alley(0.12, 0.6, 6000)
+
+
+def step_dirt(b):
+    """土と砂利: 打音はこもり、細かい粒が崩れる。"""
+    step(b, thud=85, thud_gain=0.9, low=180, high=1300, grit=1.0, grit_decay=0.024)
+    for _ in range(9):
+        b.add(b.noise(0.02, 1200, 6000, 0.003), 0.004 + 0.1 * b.random.random(), 0.1 + 0.25 * b.random.random())
+    return b.drive(1.4).alley(0.08, 0.5, 4000)
+
+
+def land(b):
+    """高い所から着く: 両足の重い打音と、装備の鳴り。"""
+    b.add(b.sweep(0.22, 190, 56, 0.018, 0.055, shape=2.0), 0, 1.6)
+    b.add(b.noise(0.14, 180, 2200, 0.026), 0, 1.4)
+    b.add(b.noise(0.1, 300, 2600, 0.018), 0.03, 0.8)
+    return clank(b, 0.045, 1500, 0.2, 0.06).drive(1.9).alley(0.18, 0.7, 4000)
+
+
+def slide_floor(b):
+    """床を滑る: 服と靴底がこすれ、遅くなるにつれてこもる。"""
+    t = b.time(0.6)
+    rub = b.random.standard_normal(len(t))
+    b.add((b.band(rub, 900, 5000) * np.exp(-t / 0.18) + b.band(rub, 200, 1100) * 1.2) * np.minimum(t / 0.03, 1) * np.exp(-t / 0.28), 0, 1.2)
+    return b.drive(1.4).alley(0.12, 0.6, 5000)
+
+
+STEPS = {f"step_{surface}_{i}": maker for surface, maker in (("stone", step_stone), ("metal", step_metal), ("wet", step_wet), ("dirt", step_dirt)) for i in (1, 2, 3)}
+
+
 SECONDS = {"shoot_handgun": 0.7, "shoot_smg": 0.45, "shoot_rifle": 0.85, "shoot_lmg": 0.9, "shoot_shotgun": 1.4, "shoot_sniper": 2.0, "shoot_laser": 0.25, "shoot_ricochet": 0.55, "shoot_cutter": 0.18, "turret_shot": 0.3,
            "hit": 0.08, "headshot": 0.35, "down": 0.6, "wall": 0.25, "player_hurt": 0.28, "empty": 0.1, "punch": 0.28, "kick": 0.45, "bounce": 0.45,
            "mag_out": 0.28, "mag_in": 0.25, "mag_out_rifle": 0.36, "mag_in_rifle": 0.3, "mag_out_lmg": 0.5, "mag_in_lmg": 0.4, "rack_pistol": 0.42, "rack_rifle": 0.5, "bolt": 0.65, "pump": 0.5, "shell_in": 0.22,
            "reload_start": 0.14, "reload_end": 0.16, "overheat": 0.9, "spin_loop": 0.5,
            "barrier": 0.6, "break": 0.45, "dash": 0.3, "heal": 0.6, "pulse": 0.95, "ram": 0.42, "slash": 0.34, "ult": 0.95,
-           "shoot_rocket": 1.3, "rocket_in": 0.4, "blast": 2.2, "smoke_burst": 1.6, "fire_burst": 1.0, "fire_loop": 2.0, "emp_burst": 0.9, "throw": 0.32, "grenade_bounce": 0.2}
+           "shoot_rocket": 1.3, "rocket_in": 0.4, "blast": 2.2, "smoke_burst": 1.6, "fire_burst": 1.0, "fire_loop": 2.0, "emp_burst": 0.9, "throw": 0.32, "grenade_bounce": 0.2,
+           "shoot_revolver": 1.1, "shoot_burst": 0.6, "shoot_marksman": 1.2, "shoot_autoshotgun": 1.0, "shoot_launcher": 0.6, "shoot_railgun": 1.5, "charge_railgun": 0.7, "land": 0.35, "slide": 0.65,
+           **{name: 0.32 for name in STEPS}}
 # くり返して鳴らす音。頭と終わりを絞らず、響きも足さない。
 LOOPS = {"spin_loop", "fire_loop"}
 # Python の言葉と重なる名前。
-MAKERS = {"break": break_}
+MAKERS = {"break": break_, "slide": slide_floor, **STEPS}
 # 大きさ (dB、synth.loudness で測る)。2026-12-29 に Godot 版の音を測って写した。Godot 版を消しても作り直せるように、ここに持つ。
 GOAL = {"shoot_handgun": -13.3, "shoot_smg": -14.5, "shoot_rifle": -11.8, "shoot_lmg": -11.8, "shoot_shotgun": -12.1, "shoot_sniper": -10.7, "shoot_laser": -9.1, "shoot_ricochet": -9.3, "shoot_cutter": -14.0, "turret_shot": -16.6,
         "hit": -10.2, "headshot": -9.8, "down": -8.6, "wall": -17.8, "player_hurt": -15.0, "empty": -21.1, "punch": -20.9, "kick": -21.1, "bounce": -11.7,
@@ -530,7 +621,9 @@ GOAL = {"shoot_handgun": -13.3, "shoot_smg": -14.5, "shoot_rifle": -11.8, "shoot
         "reload_start": -18.1, "reload_end": -13.6, "overheat": -8.1, "spin_loop": -16.9,
         "barrier": -14.1, "break": -7.6, "dash": -9.6, "heal": -12.2, "pulse": -10.4, "ram": -15.2, "slash": -9.1, "ult": -13.3,
         # ここから下は Godot 版にない音。近い役割の音に合わせた仮の値で、遊んで決める
-        "shoot_rocket": -11.5, "rocket_in": -15.9, "blast": -12.0, "smoke_burst": -14.0, "fire_burst": -11.0, "fire_loop": -17.0, "emp_burst": -10.5, "throw": -20.0, "grenade_bounce": -14.0}
+        "shoot_rocket": -11.5, "rocket_in": -15.9, "blast": -12.0, "smoke_burst": -14.0, "fire_burst": -11.0, "fire_loop": -17.0, "emp_burst": -10.5, "throw": -20.0, "grenade_bounce": -14.0,
+        "shoot_revolver": -11.6, "shoot_burst": -13.0, "shoot_marksman": -11.3, "shoot_autoshotgun": -12.1, "shoot_launcher": -13.0, "shoot_railgun": -10.7, "charge_railgun": -17.0, "land": -17.0, "slide": -20.0,
+        **{name: -19.0 for name in STEPS}}
 
 
 def main():

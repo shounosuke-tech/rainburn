@@ -275,6 +275,45 @@
 	X(double, bot_cover_health) \
 	X(double, bot_smoke_sight)
 
+// 引き金の部品 (gun_triggers.json)。書いていない銃は、1発ずつの普通の引き金。
+// burst_count は1回で続けて出る数、burst_rate はその間の速さ (発/秒)。最後の1発から次までは shots_per_second で決まる。
+// charge_time は押し続けて撃てるまでの時間 (離すとやり直し)。pierces なら人を突き抜け、壁で止まる
+#define RIOT_TRIGGER_FIELDS(X) \
+	X(int, burst_count) \
+	X(double, burst_rate) \
+	X(double, charge_time) \
+	X(std::string, charge_sound) \
+	X(bool, pierces)
+
+// 足音 (footsteps.json)。音の名前は step_<surfaces>_<1 から variants>。quiet はしゃがみと、quiet_speed より遅い歩き。
+// own_volume は自分の足音に掛ける割合、near_distance は小さくなり始める距離。wall_* は壁の向こうの足音の大きさと、残す高さの上限 (Hz)
+#define RIOT_FOOTSTEP_FIELDS(X) \
+	X(std::vector<std::string>, surfaces) \
+	X(int, variants) \
+	X(std::string, land_sound) \
+	X(std::string, slide_sound) \
+	X(double, stride_slow) \
+	X(double, stride_run) \
+	X(double, still_speed) \
+	X(double, quiet_speed) \
+	X(double, run_speed) \
+	X(double, quiet_volume) \
+	X(double, walk_volume) \
+	X(double, run_volume) \
+	X(double, quiet_distance) \
+	X(double, walk_distance) \
+	X(double, run_distance) \
+	X(double, near_distance) \
+	X(double, own_volume) \
+	X(double, land_drop_min) \
+	X(double, land_drop_max) \
+	X(double, land_volume_min) \
+	X(double, land_volume_max) \
+	X(double, slide_volume) \
+	X(double, pitch_spread) \
+	X(double, wall_volume) \
+	X(double, wall_muffle)
+
 // 音楽。名前は Art/Music のフォルダ。volume は設定の音量に掛ける
 #define RIOT_MUSIC_FIELDS(X) \
 	X(std::string, title) \
@@ -346,17 +385,32 @@ struct PlayerSettings
 	RIOT_PLAYER_FIELDS(RIOT_DECLARE)
 };
 
+struct TriggerSettings
+{
+	RIOT_TRIGGER_FIELDS(RIOT_DECLARE)
+};
+
+struct FootstepSettings
+{
+	RIOT_FOOTSTEP_FIELDS(RIOT_DECLARE)
+};
+
 struct WeaponSettings
 {
 	RIOT_WEAPON_FIELDS(RIOT_DECLARE)
 
 	// 飛ぶ弾を撃つ銃なら、その弾の名前。weapons.json ではなく、projectiles.json の guns から入る
 	std::string projectile;
+	// gun_triggers.json から入る
+	TriggerSettings trigger;
 
 	// 弾を使わず、熱で撃てる回数を決める銃
 	bool uses_heat() const { return heat_per_shot > 0.0; }
 	// 刃の回る速さで連射が変わる銃
 	bool uses_spin() const { return spin_up_time > 0.0; }
+	bool uses_burst() const { return trigger.burst_count > 1; }
+	// 押し続けて溜めると撃てる銃
+	bool uses_charge() const { return trigger.charge_time > 0.0; }
 };
 
 struct AbilitySettings
@@ -429,6 +483,7 @@ struct GameData
 	MusicSettings music;
 	SwaySettings sway;
 	ThrowSettings throwing;
+	FootstepSettings footsteps;
 	std::map<std::string, ProjectileSettings> projectiles;
 	std::map<std::string, GunMotionSettings> gun_motion;
 	std::map<std::string, WeaponSettings> weapons;

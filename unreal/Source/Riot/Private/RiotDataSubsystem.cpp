@@ -7,7 +7,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogRiotData, Log, All);
 namespace
 {
 // 通信で送る物を変えたら上げる。数値ファイルの違いは、自動で別の版になる。
-constexpr int32 NetVersion = 3;
+constexpr int32 NetVersion = 4;
 
 void ReadInto(std::map<std::string, std::string>& Files, const std::string& Name)
 {

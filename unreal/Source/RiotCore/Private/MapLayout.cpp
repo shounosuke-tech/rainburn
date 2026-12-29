@@ -14,7 +14,8 @@ constexpr double FloorBelow = 1.0;
 constexpr double Flat = 1e-6;
 
 // (x, y) を通る縦の線が、形の中にある高さの範囲。通らなければ false。
-bool vertical_span(const MapShape& shape, double x, double y, MapLayout::Span& out)
+// least より薄い壁や手すりは、least の半分まで太らせて調べる。ます目の間に落ちて、通れることになるのを防ぐ。
+bool vertical_span(const MapShape& shape, double x, double y, double least, MapLayout::Span& out)
 {
 	const Vec3 start = Vec3{x, y, 0.0} - shape.pos;
 	double low = -std::numeric_limits<double>::infinity(), high = -low;
@@ -30,7 +31,7 @@ bool vertical_span(const MapShape& shape, double x, double y, MapLayout::Span& o
 		const double at = start.dot(shape.axes[i]), up = shape.axes[i].z;
 		if (std::abs(up) < Flat)
 		{
-			if (std::abs(at) > half[i]) { return false; }
+			if (std::abs(at) > std::max(half[i], least * 0.5)) { return false; }
 			continue;
 		}
 		const double a = (-half[i] - at) / up, b = (half[i] - at) / up;
@@ -84,7 +85,7 @@ MapLayout::MapLayout(const MapData& map, double cell_size, bool with_blockers) :
 			{
 				const Vec3 at = center(x, y);
 				Span span;
-				if (vertical_span(*solid.shape, at.x, at.y, span))
+				if (vertical_span(*solid.shape, at.x, at.y, cell, span))
 				{
 					columns[static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)].push_back(span);
 				}

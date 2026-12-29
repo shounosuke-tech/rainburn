@@ -24,6 +24,8 @@ int WeaponState::add_reserve(int amount)
 void WeaponState::delay(double seconds)
 {
 	cooldown = std::max(cooldown, seconds);
+	burst_left = 0;
+	charge = 0.0;
 }
 
 bool WeaponState::start_reload(double time_multiplier)
@@ -40,6 +42,8 @@ bool WeaponState::start_reload(double time_multiplier)
 	reload_total *= time_multiplier;
 	reload_left = reload_total;
 	buffer_left = -1.0;
+	burst_left = 0;
+	charge = 0.0;
 	return true;
 }
 
@@ -77,7 +81,14 @@ FireResult WeaponState::advance(double dt, bool held, bool* reload_finished)
 		}
 	}
 	FireResult result = FireResult::None;
-	const bool wants = buffer_left >= 0.0 || (held && ammo > 0);
+	if (settings->uses_charge())
+	{
+		charge = held && ammo > 0 && !is_reloading() && cooldown <= CooldownEpsilon ? std::min(charge + dt, settings->trigger.charge_time) : 0.0;
+		// 軽く押しただけでは撃てない。弾切れの空撃ちだけは、押した瞬間に起きる。
+		if (ammo > 0) { buffer_left = -1.0; }
+	}
+	const bool charged = !settings->uses_charge() || charge >= settings->trigger.charge_time - CooldownEpsilon;
+	const bool wants = buffer_left >= 0.0 || burst_left > 0 || (held && ammo > 0 && charged);
 	if (wants && !is_reloading() && cooldown <= CooldownEpsilon)
 	{
 		buffer_left = -1.0;
@@ -96,8 +107,11 @@ FireResult WeaponState::advance(double dt, bool held, bool* reload_finished)
 				--ammo;
 			}
 			++shots_fired;
+			charge = 0.0;
+			burst_left = ammo <= 0 ? 0 : (burst_left > 0 ? burst_left : settings->trigger.burst_count) - 1;
+			burst_left = settings->uses_burst() ? std::max(burst_left, 0) : 0;
 			// 撃ち続けているときだけ端数を持ち越す。しばらく撃っていなければ持ち越さない。
-			cooldown = (cooldown > -dt ? cooldown : 0.0) + 1.0 / fire_rate();
+			cooldown = (cooldown > -dt ? cooldown : 0.0) + 1.0 / (burst_left > 0 ? settings->trigger.burst_rate : fire_rate());
 			result = FireResult::Fired;
 		}
 		else

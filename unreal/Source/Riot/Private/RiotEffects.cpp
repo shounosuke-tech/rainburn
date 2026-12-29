@@ -11,6 +11,8 @@
 #include "RiotProjectile.h"
 #include "RiotUnits.h"
 #include "RiotUser.h"
+#include "RiotMapActor.h"
+#include "EngineUtils.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundBase.h"
 
@@ -41,7 +43,7 @@ void URiotEffects::OnWorldBeginPlay(UWorld& InWorld)
 	for (const std::string& Name : Data.versus.weapons)
 	{
 		const riot::WeaponSettings& Gun = Data.weapons.at(Name);
-		for (const std::string* Sound : {&Gun.shoot_sound, &Gun.cycle_sound, &Gun.mag_out_sound, &Gun.mag_in_sound, &Gun.rack_sound, &Gun.overheat_sound, &Gun.bounce_sound, &Gun.spin_sound})
+		for (const std::string* Sound : {&Gun.shoot_sound, &Gun.cycle_sound, &Gun.mag_out_sound, &Gun.mag_in_sound, &Gun.rack_sound, &Gun.overheat_sound, &Gun.bounce_sound, &Gun.spin_sound, &Gun.trigger.charge_sound})
 		{
 			FindSound(*Sound);
 		}
@@ -54,6 +56,11 @@ void URiotEffects::OnWorldBeginPlay(UWorld& InWorld)
 	{
 		for (const std::string* Sound : {&Projectile.launch_sound, &Projectile.bounce_sound, &Projectile.burst_sound, &Projectile.cloud_sound}) { FindSound(*Sound); }
 		Shells.Add(ARiotProjectile::MeshOf(ARiotProjectile::KindOf(Name)));
+	}
+	for (const std::string* Sound : {&Data.footsteps.land_sound, &Data.footsteps.slide_sound}) { FindSound(*Sound); }
+	for (const std::string& Surface : Data.footsteps.surfaces)
+	{
+		for (int32 i = 1; i <= Data.footsteps.variants; ++i) { FindSound("step_" + Surface + "_" + std::to_string(i)); }
 	}
 	for (const char* Name : {"punch", "kick", "hit", "headshot", "down", "wall", "empty", "reload_start", "reload_end", "player_hurt"})
 	{
@@ -96,6 +103,47 @@ void URiotEffects::PlayAt(const std::string& Name, const FVector& At)
 	{
 		UGameplayStatics::PlaySoundAtLocation(GetWorld(), Sound, At, FRotator::ZeroRotator, GetVolume(), 1.0f, 0.0f, Attenuation);
 	}
+}
+
+std::string URiotEffects::Footstep(const riot::StepSound& Step, const FVector& Feet, bool bOwn)
+{
+	const riot::FootstepSettings& Set = GEngine->GetEngineSubsystem<URiotDataSubsystem>()->Get().footsteps;
+	using Kind = riot::StepSound::Kind;
+	if (Step.kind == Kind::None || !Holder) { return {}; }
+	std::string Name = Step.kind == Kind::Land ? Set.land_sound : Set.slide_sound;
+	if (Step.kind == Kind::Step)
+	{
+		if (!MapActor.IsValid())
+		{
+			for (ARiotMapActor* Item : TActorRange<ARiotMapActor>(GetWorld())) { MapActor = Item; }
+		}
+		const FName Found = MapActor.IsValid() ? MapActor->StepAt(Feet) : NAME_None;
+		const std::string Surface = Found.IsNone() ? Set.surfaces.front() : std::string(TCHAR_TO_UTF8(*Found.ToString()));
+		Name = "step_" + Surface + "_" + std::to_string(Step.count % FMath::Max(Set.variants, 1) + 1);
+	}
+	USoundBase* Sound = FindSound(Name);
+	if (!Sound) { return Name; }
+	const float Volume = static_cast<float>(Step.volume * (bOwn ? Set.own_volume : 1.0)) * GetVolume();
+	const float Pitch = static_cast<float>(1.0 + FMath::FRandRange(-Set.pitch_spread, Set.pitch_spread));
+	if (bOwn)
+	{
+		UGameplayStatics::PlaySound2D(GetWorld(), Sound, Volume, Pitch);
+		return Name;
+	}
+	TObjectPtr<USoundAttenuation>& Reach = StepReach.FindOrAdd(FMath::RoundToInt32(Step.distance * 100.0));
+	if (!Reach)
+	{
+		Reach = NewObject<USoundAttenuation>(this);
+		FSoundAttenuationSettings& Fall = Reach->Attenuation;
+		Fall.AttenuationShapeExtents = FVector(Set.near_distance * 100.0);
+		Fall.FalloffDistance = static_cast<float>(FMath::Max(Step.distance - Set.near_distance, 0.1) * 100.0);
+		Fall.bEnableOcclusion = true;
+		Fall.OcclusionTraceChannel = ECC_Visibility;
+		Fall.OcclusionLowPassFilterFrequency = static_cast<float>(Set.wall_muffle);
+		Fall.OcclusionVolumeAttenuation = static_cast<float>(Set.wall_volume);
+	}
+	UGameplayStatics::PlaySoundAtLocation(GetWorld(), Sound, Feet + FVector(0.0, 0.0, 15.0), FRotator::ZeroRotator, Volume, Pitch, 0.0f, Reach);
+	return Name;
 }
 
 URiotEffects::FBit& URiotEffects::Emit(const FTransform& Place, const FLinearColor& Color, double Seconds)

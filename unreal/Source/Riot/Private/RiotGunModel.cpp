@@ -34,6 +34,12 @@ const FGunLook Looks[] = {
 	{TEXT("cutter"), 32, 7, 6, 4, 3, FVector(8, 5, 10), 2, 12, TEXT("F2C14E")},
 	{TEXT("lmg"), 44, 9, 6, 26, 2.8, FVector(14, 9, 13), 10, 20, TEXT("5B6348")},
 	{TEXT("rocket"), 70, 9, 9, 6, 11, FVector(0, 0, 0), 0, 24, TEXT("C8622A")},
+	{TEXT("revolver"), 22, 5, 3.5, 6, 2, FVector(0, 0, 0), 0, 0, TEXT("8C6A3A")},
+	{TEXT("burst"), 46, 8, 5, 10, 2.2, FVector(6, 3, 14), -15, 0, TEXT("8A93A6")},
+	{TEXT("marksman"), 40, 6.5, 4.5, 34, 2.2, FVector(7, 3, 10), 11, 24, TEXT("B08A54")},
+	{TEXT("autoshotgun"), 38, 8, 6, 18, 3.6, FVector(8, 5, 14), 12, 20, TEXT("A8322A")},
+	{TEXT("launcher"), 34, 9, 9, 16, 6, FVector(0, 0, 0), 0, 20, TEXT("5B6348")},
+	{TEXT("railgun"), 60, 8, 6, 14, 5, FVector(7, 4, 10), -14, 14, TEXT("9A6BFF")},
 };
 const FLinearColor Metal(0.035f, 0.04f, 0.055f);
 

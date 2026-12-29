@@ -108,7 +108,7 @@ private:
 	URiotEffects* GetEffects() const;
 
 	// From から To までで、最初に当たる壁か体。部屋では、体を ViewTime へ巻き戻す。
-	FShotHit Resolve(const riot::Vec3& From, const riot::Vec3& To, bool bIncludeSelf, double ViewTime) const;
+	FShotHit Resolve(const riot::Vec3& From, const riot::Vec3& To, bool bIncludeSelf, double ViewTime, TConstArrayView<int32> Skip = {}) const;
 	void Shoot(const riot::WeaponSettings& Gun, int32 GunIndex, const riot::Vec3& Eye, const riot::Vec3& Aim, double ViewTime);
 	// その時刻に撃った人が見ていた体。当ててはいけなければ空。
 	TOptional<riot::Pose> SeenPose(const URiotBodyComponent& Body, double ViewTime) const;
@@ -127,6 +127,8 @@ private:
 	void PlayLocalEvents(const riot::CombatEvents& Events);
 	void UpdateReloadSounds();
 	void UpdateSpinSound(double DeltaTime);
+	// 溜める音。溜めている間だけ鳴り、離すか撃つと止まる。他の人にも聞こえる
+	void UpdateChargeSound();
 
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastShot(uint8 GunIndex, int32 Shot, uint8 AimAmount, FVector_NetQuantize10 Eye, FVector_NetQuantizeNormal Aim);
@@ -157,4 +159,6 @@ private:
 	const riot::WeaponSettings* RemoteSpinGun = nullptr;
 	UPROPERTY()
 	TObjectPtr<UAudioComponent> SpinAudio;
+	UPROPERTY()
+	TObjectPtr<UAudioComponent> ChargeAudio;
 };

@@ -10,7 +10,7 @@ class UStaticMeshComponent;
 // 他の人の体に見せる、していること。
 namespace ERiotAct
 {
-enum : uint8 { Reload = 1, Slide = 2, Climb = 4 };
+enum : uint8 { Reload = 1, Slide = 2, Climb = 4, Air = 8, Charge = 16 };
 }
 
 // 他の人に見える体のその瞬間。長さは cm、角度は度、向きは体から見た物 (X 前、Y 右)。

@@ -1,5 +1,6 @@
 #include "RiotDeployable.h"
 #include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
@@ -31,6 +32,8 @@ constexpr double FlashTime = 0.1;
 constexpr double WaistHeight = 90.0;
 constexpr double FloorSearch = 300.0;
 constexpr double Gap = 30.0;
+// 体と当たりの隙間がこれより狭ければ、重なっているとみなす (cm)
+constexpr double Touching = 1.0;
 const FLinearColor BeamColor(FColor(0xf4, 0xb0, 0x60));
 constexpr double BeamWidth = 0.03;
 constexpr double BeamTime = 0.06;
@@ -102,6 +105,11 @@ void ARiotDeployable::OnRep_Kind()
 void ARiotDeployable::EndPlay(const EEndPlayReason::Type Reason)
 {
 	if (URiotWorld* World = GetWorld()->GetSubsystem<URiotWorld>()) { World->Deployables.Remove(this); }
+	for (const TWeakObjectPtr<UCapsuleComponent>& Body : Overlapped)
+	{
+		if (Body.IsValid()) { Body->IgnoreActorWhenMoving(this, false); }
+	}
+	Overlapped.Reset();
 	Super::EndPlay(Reason);
 }
 
@@ -114,6 +122,14 @@ void ARiotDeployable::Build()
 	Solid->SetBoxExtent(Size * 0.5);
 	Solid->SetRelativeLocation(FVector(0.0, 0.0, Size.Z * 0.5));
 	Solid->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+	// 狭い所では、人の体に重なって出る。いくつも重なると押し戻しが効かず動けなくなるので、離れるまで素通りさせる。
+	for (const URiotBodyComponent* Body : GetWorld()->GetSubsystem<URiotWorld>()->Bodies)
+	{
+		const ARiotCharacter* Person = Cast<ARiotCharacter>(Body->GetOwner());
+		if (!Person || !IsOver(*Person->GetCapsuleComponent())) { continue; }
+		Person->GetCapsuleComponent()->IgnoreActorWhenMoving(this, true);
+		Overlapped.AddUnique(Person->GetCapsuleComponent());
+	}
 	if (IsRunningDedicatedServer() || !Parts.IsEmpty())
 	{
 		return;
@@ -153,6 +169,13 @@ void ARiotDeployable::Build()
 		Box->RegisterComponent();
 		Parts.Add(Box);
 	}
+}
+
+bool ARiotDeployable::IsOver(const UCapsuleComponent& Body) const
+{
+	const FVector At = Body.GetComponentLocation();
+	const FVector Away = At - NearestPoint(At);
+	return Away.SizeSquared2D() < FMath::Square(Body.GetScaledCapsuleRadius() + Touching) && FMath::Abs(Away.Z) < Body.GetScaledCapsuleHalfHeight();
 }
 
 FVector ARiotDeployable::NearestPoint(const FVector& At) const
@@ -269,6 +292,12 @@ void ARiotDeployable::MulticastShot_Implementation(FVector_NetQuantize10 To)
 void ARiotDeployable::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	for (int32 i = Overlapped.Num() - 1; i >= 0; --i)
+	{
+		if (Overlapped[i].IsValid() && IsOver(*Overlapped[i])) { continue; }
+		if (Overlapped[i].IsValid()) { Overlapped[i]->IgnoreActorWhenMoving(this, false); }
+		Overlapped.RemoveAtSwap(i);
+	}
 	if (FlashLeft > 0.0)
 	{
 		FlashLeft -= DeltaSeconds;

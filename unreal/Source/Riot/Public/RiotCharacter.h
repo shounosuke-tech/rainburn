@@ -30,6 +30,8 @@ public:
 	// 部屋だけが呼ぶ。最初の銃と満タンの体力で、その場所に立つ。
 	void Respawn(const FVector& Center, double YawDegrees);
 
+	URiotGunView* GetGunView() const { return GunView; }
+
 	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void FellOutOfWorld(const class UDamageType& DamageType) override;

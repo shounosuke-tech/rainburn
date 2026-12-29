@@ -156,6 +156,12 @@ void ARiotHUD::DrawSights(const URiotWeaponComponent& Weapon)
 			Canvas->DrawItem(Line);
 		}
 	}
+	if (bGun && State.charge > 0.0)
+	{
+		// 溜まり具合。いっぱいになると撃つ。
+		Box(X - 62, Y + 70, 124, 12, Dark);
+		Box(X - 60, Y + 72, 120 * State.charge_share(), 8, Teal);
+	}
 	if (bGun && State.is_reloading())
 	{
 		Box(X - 62, Y + 70, 124, 12, Dark);

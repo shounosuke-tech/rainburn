@@ -1,0 +1,8 @@
+{
+	"materials": {
+		"Stone": {"color": "#857B68", "roughness": 0.92, "metallic": 0.0, "wear": 0.6, "wear_color": "#B5AA92", "wear_metal": 0.0, "grime": 0.6, "bump": 1.6},
+		"Dark": {"color": "#5C5446", "roughness": 0.92, "metallic": 0.0, "wear": 0.6, "wear_color": "#8E8470", "wear_metal": 0.0, "grime": 0.6, "bump": 1.6},
+		"Gold": {"color": "#B98A3C", "roughness": 0.4, "metallic": 0.7, "wear": 0.6, "wear_color": "#E0BE78", "wear_metal": 0.0, "grime": 0.6, "bump": 1.1}
+	},
+	"sockets": {}
+}

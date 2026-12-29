@@ -2,6 +2,7 @@
 #include "Components/ActorComponent.h"
 #include "CoreMinimal.h"
 #include "Engine/NetSerialization.h"
+#include "RiotCore/Footsteps.h"
 #include "RiotCore/HitTest.h"
 #include "RiotCore/Versus.h"
 #include "RiotBodyComponent.generated.h"
@@ -95,6 +96,13 @@ public:
 
 	// 他の人に見えている、効果の続いている技。1: スキル、2: ULT
 	uint8 GetShownEffects() const { return Sent.Effects; }
+	// 溜め撃ちの銃を溜めているか (参加者の画面の、他の人の体)
+	bool IsShownCharging() const;
+	// 届いた、持っている銃の数値。素手なら先頭の銃
+	const riot::WeaponSettings& ShownGunSettings() const;
+	// 鳴らした足音の数と、最後の音の名前 (テストが見る)
+	int32 StepCount = 0;
+	std::string LastStep;
 	// 殴る、斬る動きを映す。
 	void ShowSwing(bool bKick);
 
@@ -107,6 +115,9 @@ private:
 	UFUNCTION()
 	void OnRep_Pose();
 	void Show(const riot::Pose& Pose);
+	// 足が着いたら音を鳴らす。Acts は ERiotAct の組
+	void UpdateSteps(double DeltaTime, const riot::Pose& Pose, uint8 Acts);
+	uint8 CurrentActs() const;
 	void UpdateParts(double Height, bool bAlive);
 	// 体の見た目を、その姿勢に合わせる。
 	void UpdateFigure(double DeltaTime, const riot::Pose& Pose);
@@ -139,4 +150,8 @@ private:
 	TOptional<riot::HealthRegen> Regen;
 	uint8 Life = 0;
 	riot::PoseHistory History;
+	riot::Footsteps Steps;
+	// 届いた ERiotAct と、その時刻。映している時刻まで待ってから使う
+	TArray<TPair<double, uint8>> ActsLog;
+	uint8 ShownActs = 0;
 };

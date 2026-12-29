@@ -12,7 +12,10 @@
 		"datacenter",
 		"subway",
 		"docks",
-		"market"
+		"market",
+		"chemical",
+		"ruins",
+		"depot"
 	],
 	"characters": [
 		"runner",
@@ -32,7 +35,13 @@
 		"ricochet",
 		"cutter",
 		"lmg",
-		"rocket"
+		"rocket",
+		"revolver",
+		"burst",
+		"marksman",
+		"autoshotgun",
+		"launcher",
+		"railgun"
 	],
 	"gun_respawn_time": 20.0,
 	"dropped_gun_time": 30.0,

@@ -1,10 +1,12 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "RiotCore/Footsteps.h"
 #include "RiotCore/Settings.h"
 #include "Subsystems/WorldSubsystem.h"
 #include <string>
 #include "RiotEffects.generated.h"
 
+class ARiotMapActor;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UPointLightComponent;
@@ -36,6 +38,8 @@ public:
 	// 名前は JSON の *_sound と同じ。空なら何もしない。
 	void Play(const std::string& Name);
 	void PlayAt(const std::string& Name, const FVector& At);
+	// 足音。bOwn は自分の足音で、近くで小さく鳴らす。鳴らした音の名前を返す。
+	std::string Footstep(const riot::StepSound& Step, const FVector& Feet, bool bOwn);
 	USoundBase* FindSound(const std::string& Name);
 	// 設定の効果音の音量 (0〜1)
 	static float GetVolume();
@@ -82,6 +86,10 @@ private:
 	TMap<FName, TObjectPtr<USoundBase>> Sounds;
 	UPROPERTY()
 	TObjectPtr<USoundAttenuation> Attenuation;
+	// 足音の聞こえる距離 (cm) ごとの小さくなり方。壁の向こうではこもる
+	UPROPERTY()
+	TMap<int32, TObjectPtr<USoundAttenuation>> StepReach;
+	TWeakObjectPtr<ARiotMapActor> MapActor;
 
 	TArray<int32> Free;
 	TArray<FBit> Bits;

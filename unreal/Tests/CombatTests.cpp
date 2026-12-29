@@ -184,8 +184,10 @@ TEST(Combat_SerializeAndReplay)
 			}
 			shots += a.advance(input_at(i), true, false, Step).fired;
 		}
-		// 1発ごとに込める銃は、数が少ない。
-		CHECK_MSG(shots > (live_data().weapons.at(live_data().versus.weapons[static_cast<size_t>(index)]).magazine_size > 1 ? 5 : 2), "撃っていない: " + live_data().versus.weapons[static_cast<size_t>(index)]);
+		// 弾倉の小さい銃と、溜める銃は、数が少ない。
+		const std::string& name = live_data().versus.weapons[static_cast<size_t>(index)];
+		const WeaponSettings& gun = live_data().weapons.at(name);
+		CHECK_MSG(shots > (gun.uses_charge() ? 1 : gun.magazine_size > 3 ? 5 : 2), "撃っていない: " + name);
 	}
 	// 壊れた番号が届いても、撃てる状態に戻る。
 	Combat broken(live_data());

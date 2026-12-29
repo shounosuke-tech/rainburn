@@ -9,7 +9,9 @@
 #include "Net/UnrealNetwork.h"
 #include "RiotCharacter.h"
 #include "RiotDataSubsystem.h"
+#include "RiotEffects.h"
 #include "RiotFigure.h"
+#include "RiotGunView.h"
 #include "RiotMatch.h"
 #include "RiotMovementComponent.h"
 #include "RiotUnits.h"
@@ -200,25 +202,75 @@ void URiotBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 		if (const ARiotCharacter* Me = Cast<ARiotCharacter>(GetOwner()))
 		{
 			const riot::AbilityState& Abilities = Me->GetWeapon()->GetCombat().abilities;
-			const riot::motion::MoveState& Move = Me->GetRiotMovement()->GetMoveState();
-			Sent.Acts = (Me->GetWeapon()->GetCombat().loadout.held_gun() >= 0 && Me->GetWeapon()->GetCombat().loadout.held().is_reloading() ? ERiotAct::Reload : 0) | (Move.sliding ? ERiotAct::Slide : 0) | (Move.climbing || Move.mantle_left > 0.0 ? ERiotAct::Climb : 0);
+			Sent.Acts = CurrentActs();
 			Sent.Effects = (Abilities.is_active(riot::AbilitySlot::Skill) ? 1 : 0) | (Abilities.is_active(riot::AbilitySlot::Ult) ? 2 : 0);
 		}
 		UpdateParts(Pose.height, Pose.alive);
 		UpdateFigure(DeltaTime, Pose);
+		UpdateSteps(DeltaTime, Pose, Sent.Acts);
 	}
 	else if (GetOwner()->GetLocalRole() == ROLE_SimulatedProxy)
 	{
-		if (const TOptional<riot::Pose> Pose = PoseAt(GetWorld()->GetSubsystem<URiotWorld>()->GetViewTime()))
+		const double ViewTime = GetWorld()->GetSubsystem<URiotWorld>()->GetViewTime();
+		while (!ActsLog.IsEmpty() && ActsLog[0].Key <= ViewTime)
+		{
+			ShownActs = ActsLog[0].Value;
+			ActsLog.RemoveAt(0);
+		}
+		if (const TOptional<riot::Pose> Pose = PoseAt(ViewTime))
 		{
 			Show(*Pose);
 			UpdateFigure(DeltaTime, *Pose);
+			UpdateSteps(DeltaTime, *Pose, ShownActs);
 		}
 	}
+	else
+	{
+		UpdateSteps(DeltaTime, CurrentPose(), CurrentActs());
+	}
+}
+
+uint8 URiotBodyComponent::CurrentActs() const
+{
+	const ARiotCharacter* Me = Cast<ARiotCharacter>(GetOwner());
+	if (!Me) { return 0; }
+	const riot::Loadout& Loadout = Me->GetWeapon()->GetCombat().loadout;
+	const riot::motion::MoveState& Move = Me->GetRiotMovement()->GetMoveState();
+	return (Loadout.held().is_reloading() ? ERiotAct::Reload : 0) | (Move.sliding ? ERiotAct::Slide : 0) | (Move.climbing || Move.mantle_left > 0.0 ? ERiotAct::Climb : 0)
+		| (Me->GetRiotMovement()->IsMovingOnGround() ? 0 : ERiotAct::Air) | (!Loadout.is_holstered() && Loadout.held().charge > 0.0 ? ERiotAct::Charge : 0);
+}
+
+const riot::WeaponSettings& URiotBodyComponent::ShownGunSettings() const
+{
+	const std::vector<std::string>& Guns = Data().versus.weapons;
+	return Data().weapons.at(Guns[Sent.Gun >= 0 && static_cast<size_t>(Sent.Gun) < Guns.size() ? static_cast<size_t>(Sent.Gun) : 0]);
+}
+
+bool URiotBodyComponent::IsShownCharging() const { return bShownAlive && (Sent.Acts & ERiotAct::Charge); }
+
+void URiotBodyComponent::UpdateSteps(double DeltaTime, const riot::Pose& Pose, uint8 Acts)
+{
+	const ARiotCharacter* Me = Cast<ARiotCharacter>(GetOwner());
+	if (!Me || IsRunningDedicatedServer()) { return; }
+	const bool bOwn = Me->IsLocallyControlled() && Me->IsPlayerControlled();
+	riot::StepInput In;
+	In.feet = Pose.position;
+	In.alive = Pose.alive;
+	In.grounded = !(Acts & (ERiotAct::Air | ERiotAct::Climb));
+	In.sliding = (Acts & ERiotAct::Slide) != 0;
+	In.crouched = Pose.height < riot::motion::StandHeight - 0.2;
+	if (bOwn) { In.footfalls = Me->GetGunView()->GetFootfalls(); }
+	const riot::StepSound Sound = Steps.advance(DeltaTime, Data().footsteps, In);
+	if (Sound.kind == riot::StepSound::Kind::None) { return; }
+	++StepCount;
+	LastStep = GetWorld()->GetSubsystem<URiotEffects>()->Footstep(Sound, RiotUnits::ToUnreal(Pose.position), bOwn);
 }
 
 void URiotBodyComponent::OnRep_Pose()
 {
+	ActsLog.Emplace(Sent.Time, Sent.Acts);
+	// 体を映していない間 (読み込み中など) に、たまり続けないようにする。
+	if (ActsLog.Num() > 64) { ActsLog.RemoveAt(0); }
 	riot::Pose Pose;
 	Pose.time = Sent.Time;
 	Pose.position = RiotUnits::ToCore(Sent.Feet);

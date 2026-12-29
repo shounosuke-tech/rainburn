@@ -51,7 +51,10 @@ void ARiotBotController::Tick(float DeltaSeconds)
 	Senses.eye = RiotUnits::ToCore(Eye);
 	Senses.yaw = FMath::DegreesToRadians(View.Yaw);
 	Senses.pitch = FMath::DegreesToRadians(View.Pitch);
-	Senses.speed = Movement->Velocity.Size2D() / RiotUnits::CmPerMeter;
+	// 壁や防壁に押し付けられている間は、速度が残っていても動いていない。実際に動いた距離で見る。
+	const FVector Now = Body->GetActorLocation();
+	Senses.speed = DeltaSeconds > 0.0f ? FVector::Dist2D(LastAt, Now) / RiotUnits::CmPerMeter / DeltaSeconds : 0.0;
+	LastAt = Now;
 	Senses.combat = &Body->GetWeapon()->GetCombat();
 	Senses.health_share = static_cast<double>(Body->GetBody()->GetHealth()) / Body->GetBody()->GetMaxHealth();
 

@@ -33,13 +33,15 @@ public:
 		float Fill = 0.2f;
 	};
 	FSky Sky;
+	// マップの形 (Map.shapes と同じ順) ごとの、踏んだときの音の種類 (footsteps.json の surfaces)
+	TArray<FName> Steps;
 
 private:
 	// 同じ形と色の物をまとめて、1回で描く。
 	struct FBatch { UStaticMesh* Mesh = nullptr; UMaterialInterface* Look = nullptr; FLinearColor Tint = FLinearColor::Black; TArray<FTransform> Places; float SeenWithin = 0.0f; };
 
 	void Place(const FString& Prop, const FTransform& Where, const FString& Color, const FJsonObject* Light);
-	void Place(UMaterialInterface* Look, const FVector& Center, const FVector& SizeM, const FQuat& Turn = FQuat::Identity);
+	void Place(UMaterialInterface* Look, const FVector& Center, const FVector& SizeM, const FQuat& Turn = FQuat::Identity, bool bRound = false);
 	void AddLight(const FVector& At, const FJsonObject& Light, const FLinearColor& Otherwise);
 	void AddRain(int32 Count);
 	UMaterialInterface* Look(const FString& Name) const;

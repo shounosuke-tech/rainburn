@@ -18,7 +18,7 @@ riot::GameData load(const std::string& folder)
 {
 	std::map<std::string, std::string> files;
 	// 音楽、手元の動き、飛ぶ弾の数値は Godot 版の凍結より後にできたので、正解のフォルダにはない。
-	for (const std::string& name : riot::game_data_files()) { files[name] = read_file((name == "music.json" || name == "gun_motion.json" || name == "projectiles.json" ? "Content/Data/" : folder) + name); }
+	for (const std::string& name : riot::game_data_files()) { files[name] = read_file((name == "music.json" || name == "gun_motion.json" || name == "projectiles.json" || name == "gun_triggers.json" || name == "footsteps.json" ? "Content/Data/" : folder) + name); }
 	std::vector<std::string> errors;
 	riot::GameData data = riot::load_game_data(files, errors);
 	for (const std::string& error : errors) { fail(folder.c_str(), 0, error); }

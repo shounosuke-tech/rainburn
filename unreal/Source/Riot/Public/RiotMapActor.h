@@ -24,6 +24,8 @@ public:
 	FName GetMapName() const { return MapName; }
 	// 上から見た格子 (ミニマップ用)
 	const riot::MapLayout& GetLayout() const { return Layout; }
+	// 足元の床を踏んだときの音の種類。分からなければ NAME_None
+	FName StepAt(const FVector& Feet) const;
 
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -35,6 +37,9 @@ private:
 	UPROPERTY(ReplicatedUsing = OnRep_MapName)
 	FName MapName;
 	riot::MapLayout Layout;
+	// 部品の中の番号から、マップの形の番号
+	TArray<int32> BoxShapes;
+	TArray<int32> CylinderShapes;
 
 	// 足場として通信で指されるので、最初から決まった名前の部品にする。
 	UPROPERTY()

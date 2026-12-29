@@ -17,15 +17,27 @@ constexpr double GoalReached = 1.2;
 constexpr double GoalMoved = 0.5;
 // 進もうとして、この時間ほとんど動けなければ (秒、m/s)、跳んでから行き先を変える
 constexpr double StuckTime = 1.0;
+// 狭い坂などで横に動けないとき、相手への道をたどる時間 (秒)
+constexpr double PushTime = 1.2;
+// 防壁などに行く手をふさがれたとき、下がる時間 (秒) と、真後ろからずらす最大の角度 (度)
+constexpr double BackTime = 0.5;
+constexpr double BackAngle = 60.0;
+// これより高さが違えば、真上や真下でも着いたことにしない (m)
+constexpr double GoalLevel = 2.0;
 constexpr double StuckSpeed = 0.5;
 // 弾倉と予備の合計がこれより少なければ、落ちている弾を拾いに行く
 constexpr int LowAmmo = 8;
+// 弾の箱の近くに着いてから、触れる所まで詰める時間と、拾えなかったときに箱をあきらめる時間 (秒)
+constexpr double FetchTime = 1.0;
+constexpr double FetchGiveUp = 5.0;
 // 爆風の届く距離に足す余裕 (m)
 constexpr double BlastMargin = 1.0;
 // 投げる向きが合ったとみなすずれ (度)
 constexpr double ThrowTolerance = 3.0;
 // 飛ぶ弾で狙う、足元からの高さ (m)。外しても床の爆風が届く
 constexpr double FeetAim = 0.3;
+// 溜める銃は、ここまで溜まるまで、狙いが外れていても押し続ける
+constexpr double ChargeBlind = 0.7;
 // 逃げる必要のある高さの差 (m)
 constexpr double DangerLevel = 2.5;
 // 横歩きの向きを、時間が来たら変える割合
@@ -119,7 +131,8 @@ void Bot::reset()
 	target = -1;
 	goal.reset();
 	path.clear();
-	path_wait = stuck_time = 0.0;
+	path_wait = stuck_time = push_left = back_left = ammo_skip = 0.0;
+	fetching = false;
 	brain.state = BotBrain::State::Roam;
 }
 
@@ -175,6 +188,11 @@ BotOrders Bot::think(const BotSenses& senses, double dt)
 	case BotBrain::State::Roam: roam(senses, dt, orders); break;
 	}
 	throw_things(senses, seen, dt, orders);
+	if (back_left > 0.0)
+	{
+		back_left -= dt;
+		walk(back_way, false, orders);
+	}
 	avoid_dangers(senses, orders);
 	check_stuck(senses, dt, orders);
 
@@ -220,7 +238,15 @@ void Bot::fight(const BotSenses& senses, const BotEnemy* seen, double dt, BotOrd
 		// 弾が着くまでに相手が動く分だけ、先の足元を狙う。
 		aim = seen->feet + Vec3{0.0, 0.0, FeetAim} + flat(seen->velocity) * ((seen->feet - senses.eye).length() / flying->speed);
 	}
-	const Vec3 to = aim - senses.eye;
+	Vec3 to = aim - senses.eye;
+	bool lands = true;
+	if (flying && flying->gravity > 0.0)
+	{
+		// 弧を描く弾は、落ちる分だけ上を狙う。
+		const std::optional<double> pitch = throw_pitch(*flying, senses.eye, aim);
+		lands = pitch.has_value();
+		if (pitch) { to = Vec3{std::cos(*pitch), 0.0, std::sin(*pitch)}.rotated_yaw(yaw_of(to)); }
+	}
 	turn_to(to, brain.yaw_error, brain.pitch_error, dt, orders);
 	const double distance = (seen->feet - senses.feet).length();
 	// 届く距離の短い武器では、届く所まで近づく。
@@ -229,10 +255,13 @@ void Bot::fight(const BotSenses& senses, const BotEnemy* seen, double dt, BotOrd
 	const double band = std::min(data->bot.fight_band, keep * 0.5);
 	orders.move.forward = distance > keep + band ? 1 : distance < keep - band ? -1 : 0;
 	orders.move.right = brain.strafe;
+	push_left = std::max(push_left - dt, 0.0);
+	if (push_left > 0.0) { walk(follow_path(senses, seen->feet, dt), false, orders); }
 	const double tolerance = deg_to_rad(data->bot.fire_tolerance);
 	const bool aimed = std::abs(wrap_angle(yaw_of(to) + brain.yaw_error - orders.yaw)) <= tolerance && std::abs(pitch_of(to) + brain.pitch_error - orders.pitch) <= tolerance;
 	const bool safe = !flying || distance > flying->blast_radius + BlastMargin;
-	if (brain.can_fire() && aimed && distance <= reach && safe)
+	const bool charging = gun.charge > 0.0 && gun.charge_share() < ChargeBlind;
+	if (brain.can_fire() && (aimed || charging) && lands && distance <= reach && safe)
 	{
 		presses.fire_presses = pressed(presses.fire_presses);
 		orders.combat.fire = true;
@@ -375,10 +404,18 @@ void Bot::use_abilities(const BotSenses& senses, const BotEnemy* seen)
 void Bot::roam(const BotSenses& senses, double dt, BotOrders& orders)
 {
 	roam_left -= dt;
+	ammo_skip = std::max(ammo_skip - dt, 0.0);
 	if (!goal || roam_left <= 0.0) { pick_goal(senses); }
-	const Vec3 direction = follow_path(senses, *goal, dt);
+	Vec3 direction = follow_path(senses, *goal, dt);
+	if (direction.is_zero() && fetching)
+	{
+		// 着いたとみなす距離は、弾の箱に触れる距離より遠い。残りはまっすぐ詰める。
+		fetch_left -= dt;
+		if (fetch_left > 0.0) { direction = flat(*goal - senses.feet).normalized(); }
+	}
 	if (direction.is_zero())
 	{
+		if (fetching) { ammo_skip = FetchGiveUp; }
 		goal.reset();
 		return;
 	}
@@ -389,10 +426,13 @@ void Bot::roam(const BotSenses& senses, double dt, BotOrders& orders)
 void Bot::pick_goal(const BotSenses& senses)
 {
 	roam_left = data->bot.roam_time;
+	fetching = false;
 	const WeaponState& gun = senses.combat->loadout.held();
-	if (!senses.ammo.empty() && !gun.get_settings().uses_heat() && gun.ammo + gun.reserve < (launched_by(gun) ? 1 : LowAmmo))
+	if (!senses.ammo.empty() && ammo_skip <= 0.0 && !gun.get_settings().uses_heat() && gun.ammo + gun.reserve < (launched_by(gun) ? 1 : LowAmmo))
 	{
 		goal = *std::min_element(senses.ammo.begin(), senses.ammo.end(), [&](const Vec3& a, const Vec3& b) { return (a - senses.feet).length() < (b - senses.feet).length(); });
+		fetching = true;
+		fetch_left = FetchTime;
 		return;
 	}
 	goal = grid->random_point(brain.random());
@@ -400,7 +440,7 @@ void Bot::pick_goal(const BotSenses& senses)
 
 Vec3 Bot::follow_path(const BotSenses& senses, const Vec3& to, double dt)
 {
-	if (flat(to - senses.feet).length() < GoalReached) { return {}; }
+	if (flat(to - senses.feet).length() < GoalReached && std::abs(to.z - senses.feet.z) < GoalLevel) { return {}; }
 	path_wait -= dt;
 	if (path_wait <= 0.0 || (to - path_goal).length() > GoalMoved)
 	{
@@ -445,8 +485,17 @@ void Bot::check_stuck(const BotSenses& senses, double dt, BotOrders& orders)
 	if (stuck_time >= StuckTime)
 	{
 		stuck_time = path_wait = 0.0;
+		// 撃ち合いでは、まず相手の方へ進む。それでも動けなければ下がる。
+		if (brain.state != BotBrain::State::Fight || push_left > 0.0)
+		{
+			const Vec3 tried = Vec3{static_cast<double>(orders.move.forward), static_cast<double>(orders.move.right), 0.0}.rotated_yaw(orders.yaw);
+			back_left = BackTime;
+			back_way = tried.normalized().rotated_yaw(Pi + deg_to_rad(lerp(-BackAngle, BackAngle, brain.random())));
+		}
 		orders.move.jump_pressed = orders.move.jump_held = true;
 		goal.reset();
+		if (fetching) { ammo_skip = FetchGiveUp; }
+		if (brain.state == BotBrain::State::Fight) { push_left = PushTime; }
 		brain.finish_search();
 	}
 }

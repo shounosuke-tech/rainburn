@@ -26,6 +26,8 @@ struct SwayInput
 class RIOTCORE_API GunSway
 {
 public:
+	// これまでに足が着いた数。足音を同じ瞬間に鳴らす
+	int footfalls() const { return static_cast<int>(steps); }
 	void advance(double dt, const SwaySettings& settings, double run_speed, double weight, const SwayInput& input);
 	// 瞬間の衝撃 (1秒あたりの cm と度)。
 	void jolt(const Vec3& push, const Vec3& spin);

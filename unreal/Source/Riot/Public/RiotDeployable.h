@@ -7,6 +7,7 @@
 
 class ARiotCharacter;
 class UBoxComponent;
+class UCapsuleComponent;
 class URiotBodyComponent;
 class UStaticMeshComponent;
 
@@ -47,6 +48,7 @@ private:
 	const riot::AbilitySettings& GetSettings() const;
 	FVector GetMuzzle() const;
 	void Build();
+	bool IsOver(const UCapsuleComponent& Body) const;
 	// いちばん近い、見えていて撃てる相手。いなければ null。
 	URiotBodyComponent* FindTarget() const;
 	void ShootAt(URiotBodyComponent& Target);
@@ -64,6 +66,8 @@ private:
 	TObjectPtr<UBoxComponent> Solid;
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> Parts;
+	// 重なって出たので、離れるまで素通りできる体
+	TArray<TWeakObjectPtr<UCapsuleComponent>> Overlapped;
 	// 砲台の回る頭
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> Head;

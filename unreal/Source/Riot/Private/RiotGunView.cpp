@@ -168,9 +168,13 @@ void URiotGunView::Build(int32 Gun)
 	if (Model.GripL && (!Model.bFinished || !AddArm(EMove::ArmL, TEXT("ArmL"), *Model.GripL))) { Add(EMove::ArmL, false, *Model.GripL, FVector(8, 7, 4), Glove); }
 	bPump = Model.bPump;
 	Hold = Model.GripL.Get(Model.GripR);
-	// 1発ずつ込める銃で、手に持つ散弾: 殻と、金属の底
-	Add(EMove::Shell, true, ShellInHand, FVector(4.6, 1.9, 1.9), FLinearColor(0.38f, 0.03f, 0.025f));
-	Add(EMove::Shell, true, ShellInHand - FVector(2.6, 0.0, 0.0), FVector(1.2, 2.05, 2.05), FLinearColor(0.55f, 0.38f, 0.12f));
+	// 1発ずつ込める銃で、手に持つ弾: 殻と、金属の底。飛ぶ弾を撃つ銃は、太い擲弾にする
+	const riot::GameData& Data = GEngine->GetEngineSubsystem<URiotDataSubsystem>()->Get();
+	const auto Settings = Data.weapons.find(TCHAR_TO_UTF8(*FRiotGunModel::NameOf(Gun)));
+	const bool bGrenade = Settings != Data.weapons.end() && !Settings->second.projectile.empty();
+	const double Wide = bGrenade ? 3.6 : 1.9;
+	Add(EMove::Shell, true, ShellInHand, FVector(bGrenade ? 5.4 : 4.6, Wide, Wide), bGrenade ? FLinearColor(0.57f, 0.25f, 0.023f) : FLinearColor(0.38f, 0.03f, 0.025f));
+	Add(EMove::Shell, true, ShellInHand - FVector(2.6, 0.0, 0.0), FVector(1.2, Wide + 0.15, Wide + 0.15), FLinearColor(0.55f, 0.38f, 0.12f));
 	SightHeight = Model.SightHeight;
 	const FVector Flash = Model.Muzzle + FVector(5, 0, 0);
 	Add(EMove::Flash, false, Flash, FVector(10, 7, 7), FLinearColor(6.0f, 3.0f, 0.8f), true);
