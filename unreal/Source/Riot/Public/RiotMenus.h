@@ -37,6 +37,9 @@ public:
 
 	// 背景に立たせるキャラクター
 	int32 GetShownCharacter() const;
+	// 画面に並べる順 (クラスごと) のキャラクターの番号と、その順で Way だけ進んだ番号
+	static TArray<int32> CharacterOrder();
+	static int32 NextCharacter(int32 Index, int32 Way);
 	void PreviewCharacter(int32 Index);
 	void StepCharacter(int32 Amount);
 	void ChooseCharacter(int32 Index);

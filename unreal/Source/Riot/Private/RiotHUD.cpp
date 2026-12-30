@@ -81,6 +81,7 @@ void ARiotHUD::DrawHUD()
 		return;
 	}
 	DrawSmoke();
+	DrawXray(*Character);
 	if (Character->GetBody()->IsAlive())
 	{
 		DrawSights(Weapon);
@@ -237,12 +238,39 @@ void ARiotHUD::DrawThrowables(const URiotWeaponComponent& Weapon)
 	}
 }
 
+void ARiotHUD::DrawXray(const ARiotCharacter& Character)
+{
+	const riot::AbilityState& State = Character.GetWeapon()->GetCombat().abilities;
+	if (!State.xray() || !Character.GetBody()->IsAlive()) { return; }
+	const double Reach = State.reveal_radius();
+	const APlayerController* Player = GetOwningPlayerController();
+	for (const URiotBodyComponent* Body : GetWorld()->GetSubsystem<URiotWorld>()->Bodies)
+	{
+		const FVector At = Body->GetOwner()->GetActorLocation();
+		const double Away = FVector::Dist(At, Character.GetActorLocation()) / RiotUnits::CmPerMeter;
+		if (Body == Character.GetBody() || !Body->IsAlive() || (Reach > 0.0 && Away > Reach)) { continue; }
+		const riot::Pose Pose = Body->CurrentPose();
+		const FVector Feet = RiotUnits::ToUnreal(Pose.position);
+		FVector2D Low, High;
+		if (!Player->ProjectWorldLocationToScreen(Feet, Low) || !Player->ProjectWorldLocationToScreen(Feet + FVector(0.0, 0.0, (riot::head_height(Pose.height, Body->Shape) + Body->Shape.head_radius) * RiotUnits::CmPerMeter), High)) { continue; }
+		const double Tall = (Low.Y - High.Y) / Scale, Wide = Tall * 0.42, X = High.X / Scale - Wide * 0.5, Y = High.Y / Scale;
+		if (Tall <= 2.0) { continue; }
+		// 四隅だけの枠。中の体を隠さない。
+		constexpr double Thick = 2.5;
+		const double Arm = Wide * 0.3;
+		for (const double Top : {Y, Y + Tall - Thick}) { Box(X, Top, Arm, Thick, Red); Box(X + Wide - Arm, Top, Arm, Thick, Red); }
+		for (const double Side : {X, X + Wide - Thick}) { Box(Side, Y, Thick, Arm, Red); Box(Side, Y + Tall - Arm, Thick, Arm, Red); }
+		Box(X + Wide * 0.5 - 2.0, Y + Tall * 0.45, 4.0, 4.0, Red);
+	}
+}
+
 void ARiotHUD::DrawAbilities(const URiotWeaponComponent& Weapon)
 {
 	const riot::AbilityState& State = Weapon.GetCombat().abilities;
 	const FText Keys[] = {URiotUser::Get().KeyText("skill"), URiotUser::Get().KeyText("ult")};
 	constexpr double Wide = 330.0, High = 40.0, Space = 48.0;
 	const double X = Width * 0.5 - Wide * 0.5;
+	if (State.is_slowed()) { Words(Word("ABILITY_SLOWED"), Width * 0.5, 900.0, 20, Red, 0.5); }
 	for (int32 i = 0; i < 2; ++i)
 	{
 		const riot::AbilitySlot Slot = static_cast<riot::AbilitySlot>(i);
@@ -253,7 +281,7 @@ void ARiotHUD::DrawAbilities(const URiotWeaponComponent& Weapon)
 		if (bReady) { Box(X - 3, Y - 3, Wide + 6, High + 6, Ready); }
 		Box(X, Y, Wide, High, FLinearColor(0.004f, 0.004f, 0.008f, bReady ? 0.92f : 0.75f));
 		// 効果の間は残り時間を技の色で、待っている間は使えるまでの度合いを塗る。
-		const double Share = bActive ? State.time_left(Slot) / Ability.duration : bSkill ? 1.0 - State.skill_left / Ability.cooldown : State.ult_charge;
+		const double Share = bActive ? State.time_left(Slot) / Ability.duration : bSkill ? 1.0 - State.skill_left / State.skill_cooldown() : State.ult_charge;
 		FLinearColor Fill = bActive ? FLinearColor(FColor::FromHex(UTF8_TO_TCHAR(Ability.glow_color.c_str()))) : Ready;
 		Fill.A = bActive ? 0.75f : bReady ? 0.25f : 0.35f;
 		Box(X, Y, Wide * FMath::Clamp(Share, 0.0, 1.0), High, Fill);

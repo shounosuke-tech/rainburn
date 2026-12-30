@@ -1,0 +1,76 @@
+{
+	"order": [
+		"assault",
+		"tank",
+		"recon",
+		"controller",
+		"support"
+	],
+	"classes": {
+		"assault": {
+			"name_key": "CLASS_ASSAULT",
+			"trait_key": "CLASS_ASSAULT_TRAIT",
+			"members": [
+				"runner",
+				"viper"
+			],
+			"reload_time_multiplier": 0.85,
+			"blast_taken_multiplier": 1.0,
+			"step_multiplier": 1.0,
+			"skill_cooldown_multiplier": 1.0,
+			"ammo_found_multiplier": 1.0
+		},
+		"tank": {
+			"name_key": "CLASS_TANK",
+			"trait_key": "CLASS_TANK_TRAIT",
+			"members": [
+				"bruiser",
+				"ballast"
+			],
+			"reload_time_multiplier": 1.0,
+			"blast_taken_multiplier": 0.7,
+			"step_multiplier": 1.0,
+			"skill_cooldown_multiplier": 1.0,
+			"ammo_found_multiplier": 1.0
+		},
+		"recon": {
+			"name_key": "CLASS_RECON",
+			"trait_key": "CLASS_RECON_TRAIT",
+			"members": [
+				"glitch",
+				"shade"
+			],
+			"reload_time_multiplier": 1.0,
+			"blast_taken_multiplier": 1.0,
+			"step_multiplier": 0.5,
+			"skill_cooldown_multiplier": 1.0,
+			"ammo_found_multiplier": 1.0
+		},
+		"controller": {
+			"name_key": "CLASS_CONTROLLER",
+			"trait_key": "CLASS_CONTROLLER_TRAIT",
+			"members": [
+				"android",
+				"cryo"
+			],
+			"reload_time_multiplier": 1.0,
+			"blast_taken_multiplier": 1.0,
+			"step_multiplier": 1.0,
+			"skill_cooldown_multiplier": 0.85,
+			"ammo_found_multiplier": 1.0
+		},
+		"support": {
+			"name_key": "CLASS_SUPPORT",
+			"trait_key": "CLASS_SUPPORT_TRAIT",
+			"members": [
+				"medic",
+				"dealer"
+			],
+			"reload_time_multiplier": 1.0,
+			"blast_taken_multiplier": 1.0,
+			"step_multiplier": 1.0,
+			"skill_cooldown_multiplier": 1.0,
+			"ammo_found_multiplier": 1.5
+		}
+	}
+}

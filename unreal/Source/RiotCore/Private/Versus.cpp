@@ -92,6 +92,7 @@ void AbilityState::advance(double dt, bool alive)
 {
 	skill_left = std::max(skill_left - dt, 0.0);
 	silence_left = std::max(silence_left - dt, 0.0);
+	slow_left = std::max(slow_left - dt, 0.0);
 	for (double& left : effect_left)
 	{
 		left = std::max(left - dt, 0.0);
@@ -125,7 +126,7 @@ const AbilitySettings* AbilityState::use(AbilitySlot slot)
 	const AbilitySettings* used = slot == AbilitySlot::Skill ? skill : ult;
 	if (slot == AbilitySlot::Skill)
 	{
-		skill_left = used->cooldown;
+		skill_left = skill_cooldown();
 		++skill_uses;
 	}
 	else
@@ -153,12 +154,51 @@ std::vector<const AbilitySettings*> AbilityState::active() const
 
 double AbilityState::speed_multiplier() const
 {
-	double value = 1.0;
+	double value = is_slowed() ? slow_scale : 1.0;
 	for (const AbilitySettings* ability : active())
 	{
 		value *= ability->speed_multiplier;
 	}
 	return value;
+}
+
+void AbilityState::slow(double seconds, double scale)
+{
+	if (is_slowed() && scale >= slow_scale && slow_left > seconds * 0.5) { return; }
+	slow_scale = is_slowed() ? std::min(slow_scale, scale) : scale;
+	slow_left = std::max(slow_left, seconds);
+}
+
+void AbilityState::end_cloak()
+{
+	if (skill->extra.cloak_distance > 0.0) { effect_left[0] = 0.0; }
+	if (ult->extra.cloak_distance > 0.0) { effect_left[1] = 0.0; }
+}
+
+double AbilityState::cloak_distance() const
+{
+	double value = 0.0;
+	for (const AbilitySettings* ability : active()) { value = std::max(value, ability->extra.cloak_distance); }
+	return value;
+}
+
+bool AbilityState::xray() const
+{
+	const auto list = active();
+	return std::any_of(list.begin(), list.end(), [](const AbilitySettings* ability) { return ability->extra.xray; });
+}
+
+double AbilityState::fire_rate_multiplier() const
+{
+	double value = 1.0;
+	for (const AbilitySettings* ability : active()) { value *= ability->extra.fire_rate_multiplier; }
+	return value;
+}
+
+bool AbilityState::endless_ammo() const
+{
+	const auto list = active();
+	return std::any_of(list.begin(), list.end(), [](const AbilitySettings* ability) { return ability->extra.endless_ammo; });
 }
 
 double AbilityState::reload_time_multiplier() const

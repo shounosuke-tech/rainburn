@@ -1,0 +1,11 @@
+{
+	"materials": {
+		"Coat": {"color": "#3E4A2C", "roughness": 0.78, "grime": 0.5, "bump": 1.8, "tiling": 0.5, "rim": 0.5, "rim_color": "#E4F0B0"},
+		"Hat": {"color": "#2C2A20", "roughness": 0.8, "grime": 0.45, "bump": 1.8, "tiling": 0.5, "rim": 0.5, "rim_color": "#E4F0B0"},
+		"Shirt": {"color": "#C2B48C", "roughness": 0.75, "grime": 0.45, "bump": 1.4, "rim": 0.4},
+		"Black": {"color": "#17171A", "roughness": 0.58, "wear": 0.5, "wear_color": "#5B5868", "wear_metal": 0.0, "grime": 0.3, "bump": 1.0, "rim": 0.4},
+		"Brass": {"color": "#C0923A", "metallic": 0.8, "roughness": 0.45, "wear": 0.5, "wear_color": "#F0D890", "grime": 0.35, "rim": 0.3},
+		"Metal": {"color": "#7C7C84", "metallic": 0.8, "roughness": 0.42, "wear": 0.6, "grime": 0.4, "rim": 0.3},
+		"Light": {"color": "#A8E030", "glow": 7.0}
+	}
+}

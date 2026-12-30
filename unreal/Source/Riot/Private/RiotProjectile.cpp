@@ -200,7 +200,7 @@ void ARiotProjectile::Burst()
 	for (const FVictim& Victim : Victims)
 	{
 		const bool bSelf = Victim.Body->GetOwner() == &By;
-		const int32 Damage = riot::blast_damage(Settings, Victim.Distance, bSelf);
+		const int32 Damage = FMath::RoundToInt32(riot::blast_damage(Settings, Victim.Distance, bSelf) * Victim.Body->GetCharacterSettings().role.blast_taken_multiplier);
 		// 本人に効かない弾。0 で当てると、最低の 1 が減る。
 		if (Damage <= 0) { continue; }
 		const URiotBodyComponent::EHurt Hurt = Victim.Body->ApplyDamage(Damage, By.GetBody());

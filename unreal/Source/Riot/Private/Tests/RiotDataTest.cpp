@@ -14,7 +14,7 @@ bool FRiotDataLoadTest::RunTest(const FString& Parameters)
 	{
 		AddError(Error);
 	}
-	TestEqual(TEXT("キャラクターの数"), static_cast<int32>(Data.versus.characters.size()), 6);
+	TestEqual(TEXT("キャラクターの数"), static_cast<int32>(Data.versus.characters.size()), 10);
 	return true;
 }
 

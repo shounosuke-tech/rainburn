@@ -101,7 +101,7 @@ TEST(Ability_Effects)
 	++input.reload_presses;
 	runner.advance(input, true, false, Step);
 	const WeaponSettings& gun = runner.loadout.held().get_settings();
-	CHECK_NEAR(runner.loadout.held().reload_left, (gun.reload_time + gun.empty_reload_extra) * rush.reload_time_multiplier, Step * 1.5);
+	CHECK_NEAR(runner.loadout.held().reload_left, (gun.reload_time + gun.empty_reload_extra) * rush.reload_time_multiplier * runner.get_character_settings().role.reload_time_multiplier, Step * 1.5);
 
 	input = {};
 	Combat viper = make("viper");
@@ -281,4 +281,154 @@ TEST(Ability_Shapes)
 		CHECK_MSG(a.deploy >= 0 && a.deploy <= 2 && a.bot_use >= 0 && a.bot_use <= 4 && !a.use_sound.empty(), item.first);
 		CHECK_MSG(a.dash_distance <= 0.0 || a.dash_time > 0.0, item.first);
 	}
+}
+
+TEST(Data_Classes)
+{
+	// 全員がちょうど1つのクラスに入り、どのクラスにも2人以上いる。
+	const GameData& data = live_data();
+	CHECK(data.classes.size() == 5);
+	std::map<std::string, int> seen;
+	for (const ClassSettings& role : data.classes)
+	{
+		CHECK_MSG(role.members.size() >= 2, role.name_key);
+		for (const std::string& name : role.members)
+		{
+			++seen[name];
+			CHECK_MSG(data.characters.count(name) == 1 && data.characters.at(name).role.name_key == role.name_key, name);
+		}
+		CHECK_MSG(role.reload_time_multiplier != 1.0 || role.blast_taken_multiplier != 1.0 || role.step_multiplier != 1.0 || role.skill_cooldown_multiplier != 1.0 || role.ammo_found_multiplier != 1.0, role.name_key + ": 特性がない");
+	}
+	for (const std::string& name : data.versus.characters) { CHECK_MSG(seen[name] == 1, name); }
+	const Json effects = read_json("Content/Data/ability_effects.json");
+	for (const auto& [name, unused] : effects.object) { CHECK_MSG(data.abilities.count(name) == 1, name); }
+	for (const auto& [name, ability] : data.abilities)
+	{
+		const AbilityExtra& extra = ability.extra;
+		CHECK_MSG(extra.launch.empty() || data.projectiles.count(extra.launch) == 1, name);
+		CHECK_MSG(extra.field_radius <= 0.0 || (extra.field_interval > 0.0 && ability.duration > 0.0), name);
+		CHECK_MSG(extra.slow_scale > 0.0 && extra.slow_scale <= 1.0 && (extra.slow_time > 0.0) == (extra.slow_scale < 1.0), name);
+	}
+}
+
+TEST(Class_Traits)
+{
+	// リロード: アサルトは速い。スキルの待ち: コントローラーは短い。拾う弾: サポートは多い。
+	const auto reload_time = [](const std::string& name) {
+		Combat combat = make(name);
+		combat.loadout.held().ammo = 1;
+		CombatInput input;
+		input.reload_presses = 1;
+		double time = 0.0;
+		do { combat.advance(input, true, false, Step); time += Step; } while (combat.loadout.held().is_reloading() && time < 10.0);
+		return time;
+	};
+	const auto trait = [](const std::string& name) { return live_data().characters.at(name).role; };
+	CHECK_NEAR(reload_time("runner") / reload_time("medic"), trait("runner").reload_time_multiplier, 0.03);
+	Combat cryo = make("cryo");
+	CombatInput input;
+	press(cryo, input, AbilitySlot::Skill);
+	CHECK_NEAR(cryo.abilities.skill_left, live_data().abilities.at("cryo_frost").cooldown * trait("cryo").skill_cooldown_multiplier, 1e-9);
+	const auto found = [](const std::string& name) {
+		Combat combat = make(name);
+		combat.loadout.held().reserve = 0;
+		combat.loadout.take(0, 0);
+		return combat.loadout.held().reserve;
+	};
+	CHECK(found("dealer") > found("runner") && found("runner") > 0);
+}
+
+TEST(Ability_Cloak)
+{
+	const auto hide = [](CombatInput& input) {
+		Combat shade = make("shade");
+		press(shade, input, AbilitySlot::Skill);
+		CHECK(shade.abilities.cloak_distance() > 0.0 && shade.speed_scale() > shade.get_character_settings().speed_multiplier);
+		return shade;
+	};
+	// 何もしなければ時間まで続く。技を使っても解けない。
+	const double time = live_data().abilities.at("shade_cloak").duration;
+	CombatInput input;
+	Combat shade = hide(input);
+	wait(shade, input, time - 0.2);
+	CHECK(shade.abilities.cloak_distance() > 0.0);
+	shade.abilities.ult_charge = 1.0;
+	press(shade, input, AbilitySlot::Ult);
+	CHECK(shade.abilities.cloak_distance() > 0.0 && shade.abilities.xray() && shade.abilities.reveal_radius() > 0.0);
+	wait(shade, input, 0.3);
+	CHECK(shade.abilities.cloak_distance() == 0.0);
+	// 撃つ、投げると解ける。
+	for (const bool throwing : {false, true})
+	{
+		input = {};
+		shade = hide(input);
+		(throwing ? input.throw_presses : input.fire_presses) = 1;
+		shade.advance(input, true, false, Step);
+		CHECK(shade.abilities.cloak_distance() == 0.0);
+	}
+}
+
+TEST(Ability_Supply)
+{
+	CombatInput input;
+	Combat dealer = make("dealer");
+	const auto& guns = live_data().versus.weapons;
+	const auto index = [&](const char* name) { return static_cast<int>(std::find(guns.begin(), guns.end(), name) - guns.begin()); };
+	const auto shots = [&](Combat& combat, double seconds) {
+		int count = 0;
+		input.fire = true;
+		for (double time = 0.0; time < seconds; time += Step) { count += combat.advance(input, true, false, Step).fired; }
+		input.fire = false;
+		return count;
+	};
+	dealer.equip(1, index("smg"), 0, 3);
+	dealer.loadout.slots[0]->state.ammo = 0;
+	press(dealer, input, AbilitySlot::Skill);
+	const WeaponSettings& smg = live_data().weapons.at("smg");
+	CHECK(dealer.loadout.held().ammo == smg.magazine_size && dealer.loadout.held().reserve == smg.max_reserve && dealer.loadout.slots[0]->state.ammo > 0);
+	wait(dealer, input, 1.0);
+	const int normal = shots(dealer, 1.0);
+	dealer.abilities.ult_charge = 1.0;
+	press(dealer, input, AbilitySlot::Ult);
+	const int fast = shots(dealer, 1.0);
+	CHECK_MSG(std::abs(fast - normal * live_data().abilities.at("dealer_rush").extra.fire_rate_multiplier) <= 1.5, std::to_string(normal) + " -> " + std::to_string(fast));
+	CHECK(dealer.loadout.held().ammo == smg.magazine_size);
+	// 切れると、弾が減る元の速さに戻る。
+	wait(dealer, input, 10.0);
+	CHECK(std::abs(shots(dealer, 1.0) - normal) <= 1 && dealer.loadout.held().ammo < smg.magazine_size);
+	// 1発で倒す銃には効かない。
+	for (const char* name : {"railgun", "omen", "rocket"})
+	{
+		input = {};
+		Combat other = make("dealer");
+		other.equip(1, index(name), 0, 1);
+		other.abilities.ult_charge = 1.0;
+		press(other, input, AbilitySlot::Ult);
+		press(other, input, AbilitySlot::Skill);
+		CHECK_MSG(other.loadout.held().ammo == 1 && other.loadout.held().reserve == 0, name);
+	}
+}
+
+TEST(Ability_Slow)
+{
+	CombatInput input;
+	Combat runner = make("runner");
+	const uint16_t before = runner.digest();
+	runner.abilities.slow(1.5, 0.5);
+	CHECK_NEAR(runner.speed_scale(), 0.5, 1e-9);
+	CHECK(runner.digest() != before);
+	Tape tape;
+	runner.serialize(tape);
+	tape.loading = true;
+	Combat guest(live_data());
+	guest.serialize(tape);
+	CHECK(guest.speed_scale() == runner.speed_scale() && guest.digest() == runner.digest());
+	// 弱い遅さは、強い遅さを上書きしない。重ねても掛け合わさらない。
+	runner.abilities.slow(1.0, 0.8);
+	CHECK_NEAR(runner.speed_scale(), 0.5, 1e-9);
+	wait(runner, input, 1.6);
+	CHECK_NEAR(runner.speed_scale(), 1.0, 1e-9);
+	runner.abilities.slow(5.0, 0.5);
+	runner.reset();
+	CHECK(!runner.abilities.is_slowed());
 }

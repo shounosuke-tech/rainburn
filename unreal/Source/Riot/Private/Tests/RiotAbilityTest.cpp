@@ -3,12 +3,15 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "RiotBodyComponent.h"
+#include "RiotCloud.h"
 #include "RiotDataSubsystem.h"
 #include "RiotDeployable.h"
 #include "RiotMovementComponent.h"
+#include "RiotProjectile.h"
 #include "RiotRoom.h"
 #include "RiotUnits.h"
 #include "RiotWeaponComponent.h"
+#include "RiotWorld.h"
 
 using namespace RiotRoom;
 
@@ -200,6 +203,116 @@ bool FRiotAbilityEffects::RunTest(const FString& Parameters)
 	Room.A().GetBody()->ApplyDamage(150, Room.B().GetBody());
 	Room.Wait(2.0);
 	TestNearlyEqual(TEXT("その後も戻り続ける"), static_cast<double>(Room.A().GetBody()->GetHealth()), Full - 150 + Data().abilities.at("medic_repair").heal_per_second * 2.0, 3.0);
+	return true;
+}
+
+// 周りに効く技: 衝撃波、重力場、停電、冷却弾、光学迷彩。
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRiotAbilityAround, "Riot.Ability.Around", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FRiotAbilityAround::RunTest(const FString& Parameters)
+{
+	FDuel Room;
+	const auto Ready = [&](const char* Name, double Distance) {
+		Room.Become(Name);
+		Room.B().GetWeapon()->GetCombat().reset();
+		Room.Stand(Distance);
+		Room.Wait(0.1);
+	};
+	const auto Lost = [&] { return Room.B().GetBody()->GetMaxHealth() - Room.B().GetBody()->GetHealth(); };
+	// B を、A の正面の壁の向こうに立たせる。
+	const auto Hide = [&](double Behind) {
+		FHitResult Wall;
+		const FVector Eye = Room.A().GetPawnViewLocation();
+		if (!Room.World->LineTraceSingleByChannel(Wall, Eye, Eye + Room.Forward * 10000.0, ECC_Visibility)) { return false; }
+		Room.A().SetActorLocation(Room.A().GetActorLocation() + Room.Forward * (Wall.Distance - 60.0), false, nullptr, ETeleportType::TeleportPhysics);
+		Room.B().GetRiotMovement()->DisableMovement();
+		Room.B().SetActorLocation(Room.A().GetActorLocation() + Room.Forward * Behind, false, nullptr, ETeleportType::TeleportPhysics);
+		Room.Tick();
+		return Room.World->LineTraceTestByChannel(Room.A().GetActorLocation(), Room.B().GetActorLocation(), ECC_Visibility);
+	};
+	const riot::AbilityExtra& Shock = Data().abilities.at("ballast_shock").extra;
+	const riot::AbilitySettings& Field = Data().abilities.at("ballast_field");
+	const riot::AbilityExtra& Dark = Data().abilities.at("cryo_blackout").extra;
+	Ready("ballast", 3.0);
+	const FVector Before = Room.B().GetActorLocation();
+	Room.Skill();
+	TestEqual(TEXT("衝撃波の威力"), Lost(), Shock.shock_damage);
+	Room.Wait(0.4);
+	TestTrue(TEXT("外へ押し飛ばす"), ((Room.B().GetActorLocation() - Before) | Room.Forward) > 200.0);
+	TestEqual(TEXT("本人は傷つかない"), Room.A().GetBody()->GetHealth(), Room.A().GetBody()->GetMaxHealth());
+	Ready("ballast", Shock.shock_radius + 1.5);
+	Room.Skill();
+	TestEqual(TEXT("離れていれば届かない"), Lost(), 0);
+
+	Ready("ballast", 3.0);
+	Room.Ult();
+	Room.Wait(2.1);
+	TestTrue(FString::Printf(TEXT("重力場が削り続ける (%d)"), Lost()), FMath::Abs(Lost() - 4 * Field.extra.field_damage) <= Field.extra.field_damage);
+	TestNearlyEqual(TEXT("重力場が遅くする"), Room.AbilitiesOf(Room.B()).speed_multiplier(), Field.extra.slow_scale, 0.001);
+	TestFalse(TEXT("本人は遅くならない"), Room.AbilitiesOf(Room.A()).is_slowed());
+	Room.B().SetActorLocation(FVector(0.0, 0.0, 6000.0), false, nullptr, ETeleportType::TeleportPhysics);
+	Room.Wait(Field.extra.slow_time + 0.2);
+	TestFalse(TEXT("出れば元の速さに戻る"), Room.AbilitiesOf(Room.B()).is_slowed());
+
+	Ready("cryo", 6.0);
+	Room.Ult();
+	TestTrue(TEXT("停電で技を使えず、遅い"), Room.AbilitiesOf(Room.B()).is_silenced() && Room.AbilitiesOf(Room.B()).is_slowed() && Lost() == 0);
+	TestFalse(TEXT("本人は技を使える"), Room.AbilitiesOf(Room.A()).is_silenced());
+
+	// ダメージのある衝撃波は壁で止まり、停電は越える。
+	Ready("ballast", -1.0);
+	if (TestTrue(TEXT("間に壁がある"), Hide(200.0)))
+	{
+		Room.Skill();
+		TestEqual(TEXT("衝撃波は壁で止まる"), Lost(), 0);
+	}
+	Ready("cryo", -1.0);
+	if (TestTrue(TEXT("間に壁がある"), Hide(200.0)))
+	{
+		Room.Ult();
+		TestTrue(TEXT("停電は壁を越える"), Room.AbilitiesOf(Room.B()).is_silenced());
+	}
+
+	// 冷却弾: 当たった所に凍った床が残り、上の相手だけが遅くなる。
+	const riot::ProjectileSettings& Frost = Data().projectiles.at("frost");
+	Ready("cryo", 4.0);
+	Room.Skill();
+	Room.Wait(0.8);
+	const TArray<TObjectPtr<ARiotCloud>>& Clouds = Room.World->GetSubsystem<URiotWorld>()->Clouds;
+	if (TestTrue(TEXT("凍った床が残る"), Clouds.Num() == 1 && Clouds[0]->IsFrozen()))
+	{
+		TestEqual(TEXT("当たった威力"), Lost(), Frost.damage);
+		Room.B().SetActorLocation(Clouds[0]->GetActorLocation() + FVector(0.0, 0.0, 95.0), false, nullptr, ETeleportType::TeleportPhysics);
+		Room.Wait(0.3);
+		TestNearlyEqual(TEXT("床の上は遅い"), Room.AbilitiesOf(Room.B()).speed_multiplier(), Frost.cloud_slow_scale, 0.001);
+		Room.A().SetActorLocation(Clouds[0]->GetActorLocation() + Room.Forward * -150.0 + FVector(0.0, 0.0, 95.0), false, nullptr, ETeleportType::TeleportPhysics);
+		Room.Wait(0.3);
+		TestFalse(TEXT("撃った本人は遅くならない"), Room.AbilitiesOf(Room.A()).is_slowed());
+	}
+
+	// 光学迷彩: 遠くからは見えず、近くからは見える。撃つと解ける。
+	const double Near = Data().abilities.at("shade_cloak").extra.cloak_distance * 100.0;
+	Ready("shade", 6.0);
+	const auto Hidden = [&](double Away) { return Room.A().GetBody()->IsCloakedFrom(Room.A().GetActorLocation() + Room.Forward * Away); };
+	TestFalse(TEXT("使う前は見える"), Hidden(Near + 100.0));
+	Room.Skill();
+	Room.Tick();
+	TestTrue(TEXT("遠くからは見えない"), Hidden(Near + 100.0));
+	TestFalse(TEXT("近くからは見える"), Hidden(Near - 100.0));
+	Room.Punch();
+	Room.Tick();
+	TestFalse(TEXT("撃つと解ける"), Hidden(Near + 100.0));
+
+	// タンクは爆発に強い。
+	const auto Rocket = [&](const char* Name) {
+		Ready(Name, -1.0);
+		const FVector At = Room.A().GetActorLocation();
+		ARiotProjectile::Launch(Room.B(), ARiotProjectile::KindOf("rocket"), 1001, RiotUnits::ToCore(At + Room.Forward * 300.0), RiotUnits::DirectionToCore(-Room.Forward));
+		Room.Wait(0.5);
+		return Room.A().GetBody()->GetMaxHealth() - Room.A().GetBody()->GetHealth();
+	};
+	const int32 Normal = Rocket("medic"), Tough = Rocket("bruiser");
+	TestEqual(TEXT("爆発の直撃"), Normal, Data().projectiles.at("rocket").damage);
+	TestEqual(TEXT("タンクは爆発に強い"), Tough, FMath::RoundToInt32(Normal * Data().characters.at("bruiser").role.blast_taken_multiplier));
 	return true;
 }
 

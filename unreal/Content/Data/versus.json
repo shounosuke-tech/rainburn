@@ -23,7 +23,11 @@
 		"glitch",
 		"viper",
 		"medic",
-		"android"
+		"android",
+		"ballast",
+		"shade",
+		"cryo",
+		"dealer"
 	],
 	"weapons": [
 		"handgun",

@@ -68,6 +68,7 @@ void ARiotBotController::Tick(float DeltaSeconds)
 	}
 	const URiotWorld* Around = GetWorld()->GetSubsystem<URiotWorld>();
 	Senses.is_clear = [&](size_t Index) {
+		if (Others[static_cast<int32>(Index)]->IsCloakedFrom(Eye)) { return false; }
 		const riot::Pose Pose = Others[static_cast<int32>(Index)]->CurrentPose();
 		const FCollisionQueryParams Params(SCENE_QUERY_STAT(RiotBotSight), false, Body);
 		// 胴か頭のどちらかが見えればよい。

@@ -61,7 +61,8 @@ enum class BotUse { Fight, CloseIn, LowHealth, FightLowHealth, Calm };
 class RIOTCORE_API AbilityState
 {
 public:
-	AbilityState(const AbilitySettings& skill_settings, const AbilitySettings& ult_settings) : skill(&skill_settings), ult(&ult_settings) {}
+	// cooldown_multiplier はクラスの特性。スキルの待ち時間に掛ける。
+	AbilityState(const AbilitySettings& skill_settings, const AbilitySettings& ult_settings, double cooldown_multiplier = 1.0) : skill(&skill_settings), ult(&ult_settings), cooldown_scale(cooldown_multiplier) {}
 
 	double skill_left = 0.0;
 	double ult_charge = 0.0;
@@ -73,6 +74,15 @@ public:
 
 	bool is_silenced() const { return silence_left > 0.0; }
 	void silence(double seconds) { silence_left = std::max(silence_left, seconds); }
+	// 相手の技や床で足が遅くなっている残り (秒) と、速さの倍率
+	double slow_left = 0.0;
+	double slow_scale = 1.0;
+	bool is_slowed() const { return slow_left > 0.0; }
+	// 遅い床の上では何度も呼ばれる。残りが半分を切るまで延ばさず、部屋と参加者の食い違いを減らす。
+	void slow(double seconds, double scale);
+	// 妨害と遅さを消す (生き返ったとき)。
+	void clear_ailments() { silence_left = slow_left = 0.0; }
+	double skill_cooldown() const { return skill->cooldown * cooldown_scale; }
 	const AbilitySettings& settings(AbilitySlot slot) const { return slot == AbilitySlot::Skill ? *skill : *ult; }
 	double time_left(AbilitySlot slot) const { return effect_left[static_cast<size_t>(slot)]; }
 
@@ -85,6 +95,13 @@ public:
 	bool is_active(AbilitySlot slot) const { return effect_left[static_cast<size_t>(slot)] > 0.0; }
 	// 倒れたとき。クールダウンとたまった分は残る。
 	void end_effects() { effect_left = {0.0, 0.0}; }
+	// 姿を消す技の残り。撃つ、投げる、殴ると解ける。
+	void end_cloak();
+	// 姿が見える距離 (m)。0 なら消えていない。
+	double cloak_distance() const;
+	bool xray() const;
+	double fire_rate_multiplier() const;
+	bool endless_ammo() const;
 
 	double speed_multiplier() const;
 	double reload_time_multiplier() const;
@@ -102,7 +119,7 @@ public:
 	// 通信。Combat::serialize と同じ形。
 	template <class Archive> void serialize(Archive& ar)
 	{
-		for (double* item : {&skill_left, &ult_charge, &silence_left, &effect_left[0], &effect_left[1]}) { ar.value(*item); }
+		for (double* item : {&skill_left, &ult_charge, &silence_left, &slow_left, &slow_scale, &effect_left[0], &effect_left[1]}) { ar.value(*item); }
 		for (int* item : {&skill_uses, &ult_uses}) { ar.value(*item); }
 	}
 
@@ -113,5 +130,6 @@ private:
 	const AbilitySettings* ult;
 	std::array<double, 2> effect_left{0.0, 0.0};
 	double heal_carry = 0.0;
+	double cooldown_scale = 1.0;
 };
 } // namespace riot

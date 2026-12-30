@@ -98,7 +98,8 @@ FireResult WeaponState::advance(double dt, bool held, bool* reload_finished)
 		}
 		if (settings->uses_heat() || ammo > 0)
 		{
-			if (settings->uses_heat())
+			if (endless) {}
+			else if (settings->uses_heat())
 			{
 				add_heat();
 			}
@@ -111,7 +112,7 @@ FireResult WeaponState::advance(double dt, bool held, bool* reload_finished)
 			burst_left = ammo <= 0 ? 0 : (burst_left > 0 ? burst_left : settings->trigger.burst_count) - 1;
 			burst_left = settings->uses_burst() ? std::max(burst_left, 0) : 0;
 			// 撃ち続けているときだけ端数を持ち越す。しばらく撃っていなければ持ち越さない。
-			cooldown = (cooldown > -dt ? cooldown : 0.0) + 1.0 / (burst_left > 0 ? settings->trigger.burst_rate : fire_rate());
+			cooldown = (cooldown > -dt ? cooldown : 0.0) + 1.0 / (burst_left > 0 ? settings->trigger.burst_rate * fire_scale : fire_rate());
 			result = FireResult::Fired;
 		}
 		else
@@ -123,13 +124,22 @@ FireResult WeaponState::advance(double dt, bool held, bool* reload_finished)
 	return result;
 }
 
+void WeaponState::fill()
+{
+	cancel_reload();
+	ammo = settings->magazine_size;
+	reserve = std::max(reserve, settings->max_reserve);
+	heat = 0.0;
+	overheated = false;
+}
+
 double WeaponState::fire_rate() const
 {
 	if (!settings->uses_spin())
 	{
-		return settings->shots_per_second;
+		return settings->shots_per_second * fire_scale;
 	}
-	return settings->shots_per_second * lerp(settings->spin_start_rate, 1.0, spin);
+	return settings->shots_per_second * fire_scale * lerp(settings->spin_start_rate, 1.0, spin);
 }
 
 void WeaponState::advance_spin(double dt, bool held)

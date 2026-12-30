@@ -125,6 +125,8 @@ struct Binder
 RIOT_READER(PlayerSettings, RIOT_PLAYER_FIELDS)
 RIOT_READER(WeaponSettings, RIOT_WEAPON_FIELDS)
 RIOT_READER(AbilitySettings, RIOT_ABILITY_FIELDS)
+RIOT_READER(AbilityExtra, RIOT_ABILITY_EXTRA_FIELDS)
+RIOT_READER(ClassSettings, RIOT_CLASS_FIELDS)
 RIOT_READER(CharacterSettings, RIOT_CHARACTER_FIELDS)
 RIOT_READER(VersusSettings, RIOT_VERSUS_FIELDS)
 RIOT_READER(FistSettings, RIOT_FIST_FIELDS)
@@ -177,7 +179,11 @@ std::map<std::string, std::string> ability_text_values(const AbilitySettings& ab
 		{"speed_up", text(std::round((ability.speed_multiplier - 1.0) * 100.0))}, {"reload", text(std::round(ability.reload_time_multiplier * 100.0))},
 		{"guard", text(std::round((1.0 - ability.damage_taken_multiplier) * 100.0))}, {"radius", text(ability.reveal_radius)},
 		{"melee", text(ability.melee_damage_multiplier)}, {"reach", text(ability.melee_range_multiplier)}, {"heal", text(ability.heal_amount)},
-		{"per_second", text(ability.heal_per_second)}, {"time", text(ability.deploy_time)}, {"health", text(ability.deploy_health)}};
+		{"per_second", text(ability.heal_per_second)}, {"time", text(ability.deploy_time)}, {"health", text(ability.deploy_health)},
+		{"shock", text(ability.extra.shock_radius)}, {"shock_damage", text(ability.extra.shock_damage)}, {"silence", text(ability.extra.shock_silence)},
+		{"field", text(ability.extra.field_radius)}, {"field_damage", text(ability.extra.field_interval > 0.0 ? ability.extra.field_damage / ability.extra.field_interval : 0.0)},
+		{"slow", text(std::round((1.0 - ability.extra.slow_scale) * 100.0))}, {"slow_time", text(ability.extra.slow_time)}, {"cloak", text(ability.extra.cloak_distance)},
+		{"rate", text(std::round((ability.extra.fire_rate_multiplier - 1.0) * 100.0))}};
 }
 
 std::string data_fingerprint(const std::map<std::string, std::string>& files)
@@ -204,7 +210,7 @@ std::string data_fingerprint(const std::map<std::string, std::string>& files)
 const std::vector<std::string>& game_data_files()
 {
 	static const std::vector<std::string> Files = {
-		"player.json", "versus.json", "fists.json", "bot.json", "net.json", "music.json", "gun_motion.json", "weapons.json", "characters.json", "abilities.json", "projectiles.json", "gun_triggers.json", "footsteps.json"};
+		"player.json", "versus.json", "fists.json", "bot.json", "net.json", "music.json", "gun_motion.json", "weapons.json", "characters.json", "abilities.json", "projectiles.json", "gun_triggers.json", "footsteps.json", "classes.json", "ability_effects.json"};
 	return Files;
 }
 
@@ -262,6 +268,30 @@ GameData load_game_data(const std::map<std::string, std::string>& files, std::ve
 	read_all(parsed["weapons.json"], "weapons", data.weapons, errors);
 	read_all(parsed["characters.json"], "characters", data.characters, errors);
 	read_all(parsed["abilities.json"], "abilities", data.abilities, errors);
+
+	std::map<std::string, AbilityExtra> extras;
+	read_all(parsed["ability_effects.json"], "ability_effects", extras, errors);
+	for (const auto& [name, extra] : extras)
+	{
+		// 技とキャラクターの名前の書き間違いは、単体テスト (Data_Classes) が見つける。
+		if (const auto found = data.abilities.find(name); found != data.abilities.end()) { found->second.extra = extra; }
+	}
+	std::map<std::string, ClassSettings> classes;
+	Binder roles{parsed["classes.json"], "classes", errors};
+	std::vector<std::string> order;
+	roles.bind("order", order);
+	const Json* role_list = roles.need("classes", Json::Type::Object);
+	roles.reject_unknown({"order", "classes"});
+	if (role_list) { read_all(*role_list, "classes.classes", classes, errors); }
+	for (const std::string& name : order)
+	{
+		need_reference(classes, name, "classes.order", errors);
+		data.classes.push_back(classes[name]);
+		for (const std::string& member : classes[name].members)
+		{
+			if (const auto found = data.characters.find(member); found != data.characters.end()) { found->second.role = classes[name]; }
+		}
+	}
 
 	Binder flying{parsed["projectiles.json"], "projectiles", errors};
 	const Json* rules = flying.need("rules", Json::Type::Object);

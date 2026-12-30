@@ -58,6 +58,9 @@ public:
 	int current = 0;
 	// 最後に手に持っていた枠
 	int hand = 0;
+	// 拾う弾に掛ける倍率 (クラスの特性)
+	double found_scale = 1.0;
+	int found(int rounds) const;
 
 	// 1丁だけ持った状態にする (生き返ったとき)。
 	void reset(int gun, int reserve);
@@ -194,6 +197,7 @@ public:
 	}
 
 private:
+	CombatEvents step(const CombatInput& input, bool can_aim, bool in_air, double dt, bool can_use);
 	void see(const CombatInput& input);
 	void use(AbilitySlot slot, CombatEvents& events);
 	void start_draw();

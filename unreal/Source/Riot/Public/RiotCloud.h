@@ -23,6 +23,8 @@ public:
 
 	bool Hides(const FVector& From, const FVector& To) const;
 	bool IsBurning() const;
+	// 上の相手の足を遅くする床か
+	bool IsFrozen() const;
 	// 広がりきった半径 (m)
 	double GetRadius() const { return GetSettings() ? GetSettings()->cloud_radius : 0.0; }
 	// 目がどれだけ煙の中にあるか (0〜1)。
@@ -42,6 +44,7 @@ private:
 	double GetShare() const;
 	void Build();
 	void Burn();
+	void Freeze();
 	UInstancedStaticMeshComponent* AddParts(const TCHAR* Mesh, const TCHAR* Look, const FLinearColor& Color);
 
 	UFUNCTION()

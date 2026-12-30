@@ -22,7 +22,7 @@ const CharacterSettings& character_at(const GameData& data, int index)
 AbilityState abilities_of(const GameData& data, int index)
 {
 	const CharacterSettings& who = character_at(data, index);
-	return AbilityState(data.abilities.at(who.skill), data.abilities.at(who.ult));
+	return AbilityState(data.abilities.at(who.skill), data.abilities.at(who.ult), who.role.skill_cooldown_multiplier);
 }
 } // namespace
 
@@ -72,7 +72,7 @@ Loadout::Take Loadout::take(int gun, int reserve, int ammo)
 	if (const int owned = find(gun); owned >= 0)
 	{
 		WeaponState& state = slots[static_cast<size_t>(owned)]->state;
-		return state.add_reserve(state.get_settings().pickup_ammo) > 0 ? Take::Ammo : Take::None;
+		return state.add_reserve(found(state.get_settings().pickup_ammo)) > 0 ? Take::Ammo : Take::None;
 	}
 	for (int i = 0; i < SlotCount; ++i)
 	{
@@ -84,6 +84,8 @@ Loadout::Take Loadout::take(int gun, int reserve, int ammo)
 	}
 	return Take::NeedsSwap;
 }
+
+int Loadout::found(int rounds) const { return static_cast<int>(std::lround(rounds * found_scale)); }
 
 std::optional<Loadout::Slot> Loadout::swap(int gun, int reserve, int ammo)
 {
@@ -100,6 +102,7 @@ std::optional<Loadout::Slot> Loadout::swap(int gun, int reserve, int ammo)
 Combat::Combat(const GameData& data)
 	: loadout(guns_of(data)), abilities(abilities_of(data, 0)), all(&data), player(&data.player), fists(&data.fists), start_reserve(data.versus.spawn_reserve)
 {
+	set_character(0);
 	reset();
 }
 
@@ -110,7 +113,7 @@ void Combat::reset()
 	const std::vector<std::string>& kinds = all->throwing.throwables;
 	take_throwable(static_cast<int>(std::find(kinds.begin(), kinds.end(), all->throwing.start) - kinds.begin()));
 	throw_left = 0.0;
-	abilities.silence_left = 0.0;
+	abilities.clear_ailments();
 	aiming = reload_from_empty = false;
 	aim = draw_left = draw_total = melee_cooldown = 0.0;
 	melee_buffer = -1.0;
@@ -154,6 +157,7 @@ void Combat::set_character(int index)
 {
 	character = index >= 0 && index < static_cast<int>(all->versus.characters.size()) ? index : 0;
 	abilities = abilities_of(*all, character);
+	loadout.found_scale = get_character_settings().role.ammo_found_multiplier;
 }
 
 const CharacterSettings& Combat::get_character_settings() const { return character_at(*all, character); }
@@ -232,7 +236,7 @@ std::optional<Loadout::Slot> Combat::swap(int gun, int reserve, int ammo)
 bool Combat::start_reload()
 {
 	const bool empty = loadout.held().ammo == 0;
-	if (!loadout.held().start_reload(abilities.reload_time_multiplier()))
+	if (!loadout.held().start_reload(abilities.reload_time_multiplier() * get_character_settings().role.reload_time_multiplier))
 	{
 		return false;
 	}
@@ -250,6 +254,13 @@ void Combat::use(AbilitySlot slot, CombatEvents& events)
 	events.used[static_cast<size_t>(slot)] = used;
 	events.heal_full |= used->heal_amount < 0;
 	events.heal += std::max(used->heal_amount, 0);
+	if (used->extra.resupply)
+	{
+		for (auto& item : loadout.slots)
+		{
+			if (item && !item->state.get_settings().is_heavy()) { item->state.fill(); }
+		}
+	}
 	if (used->blade && loadout.select(Holstered))
 	{
 		start_draw();
@@ -258,6 +269,13 @@ void Combat::use(AbilitySlot slot, CombatEvents& events)
 }
 
 CombatEvents Combat::advance(const CombatInput& input, bool can_aim, bool in_air, double dt, bool can_use)
+{
+	const CombatEvents events = step(input, can_aim, in_air, dt, can_use);
+	if (events.fired || events.thrown >= 0 || events.melee != Melee::None) { abilities.end_cloak(); }
+	return events;
+}
+
+CombatEvents Combat::step(const CombatInput& input, bool can_aim, bool in_air, double dt, bool can_use)
 {
 	CombatEvents events;
 	abilities.advance(dt, true);
@@ -311,6 +329,9 @@ CombatEvents Combat::advance(const CombatInput& input, bool can_aim, bool in_air
 	{
 		events.reload_started = start_reload();
 	}
+	const bool boosted = !gun.get_settings().is_heavy();
+	gun.fire_scale = boosted ? abilities.fire_rate_multiplier() : 1.0;
+	gun.endless = boosted && abilities.endless_ammo();
 	const bool was_overheated = gun.overheated;
 	switch (gun.advance(dt, input.fire && gun.get_settings().automatic, &events.reload_finished))
 	{
@@ -337,6 +358,7 @@ uint16_t Combat::digest() const
 	add(abilities.ult_uses);
 	// 部屋だけが決める妨害と、拾った投げ物。違えば、部屋の状態が届く。
 	add(abilities.is_silenced());
+	add(abilities.is_slowed());
 	add(throws);
 	add(carried);
 	for (int i = 0; i < carried; ++i) { add(pouch_at(i)); }

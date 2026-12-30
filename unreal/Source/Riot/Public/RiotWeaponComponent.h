@@ -115,13 +115,19 @@ private:
 	// その時刻に撃った人が見ていた体。当ててはいけなければ空。
 	TOptional<riot::Pose> SeenPose(const URiotBodyComponent& Body, double ViewTime) const;
 	ARiotDeployable* DeployableAt(int32 Target) const;
-	void UseAbility(const riot::AbilitySettings& Ability, riot::AbilitySlot Slot, double Yaw);
+	void UseAbility(const riot::AbilitySettings& Ability, riot::AbilitySlot Slot, double Yaw, const riot::Vec3& Eye, const riot::Vec3& Aim);
+	// 周りの相手に、技の部品 (ability_effects.json) の効果を与える。bShock なら使った瞬間の1回、そうでなければ続く間の1回分。部屋だけが呼ぶ。
+	void AffectAround(const riot::AbilityExtra& Extra, bool bShock);
+	void UpdateFields(double DeltaTime);
+	void ShowShock(const riot::AbilitySettings& Ability) const;
 	UFUNCTION()
 	void OnRep_Ult();
 	void SwingFists(riot::Melee Kind, const riot::Vec3& Eye, const riot::Vec3& Aim, double ViewTime);
 	// 音、光の筋、壁の火花だけを出す。
 	void ShowShot(const riot::WeaponSettings& Gun, int32 Shot, double AimAmount, const riot::Vec3& Eye, const riot::Vec3& Aim);
 	void Throw(int32 Thrown, const riot::Vec3& Eye, const riot::Vec3& Aim);
+	// 手から飛ばす (投げ物と、飛ばす技)。Id は、部屋と参加者の画面で同じ1発を見分ける番号。
+	void Fling(uint8 Kind, int32 Id, const riot::Vec3& Eye, const riot::Vec3& Aim);
 	// 飛ぶ弾を撃つ銃なら、散り方を入れた向きへ1発飛ばす。
 	void LaunchFrom(const riot::WeaponSettings& Gun, int32 Shot, double AimAmount, const riot::Vec3& Eye, const riot::Vec3& Aim);
 	void EjectCasing(const riot::WeaponSettings& Gun);
@@ -147,6 +153,8 @@ private:
 	UPROPERTY(ReplicatedUsing = OnRep_Ult)
 	FRiotUlt UltSent;
 	bool bUltWaiting = false;
+	double FieldWait = 0.0;
+	double FieldShowWait = 0.0;
 	riot::Recoil Recoil;
 	// ポンプやボルトの音を鳴らすまでの残り (秒)。負なら鳴らさない
 	double CycleLeft = -1.0;

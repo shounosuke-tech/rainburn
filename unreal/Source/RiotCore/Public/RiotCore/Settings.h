@@ -151,6 +151,39 @@
 	X(int, bot_use) \
 	X(double, bot_health_share)
 
+// 技に足す部品 (ability_effects.json)。書いていない技には何も足さない。
+// launch は目の前へ飛ばす物 (projectiles.json の名前)。shock_* は使った瞬間に、周りの相手へ1回だけ効く。field_* は続く間、周りの相手へ効き続ける。
+// slow_time と slow_scale は、その2つで相手を遅くする時間と速さの倍率。cloak_distance は、姿を消し、これより近い相手にだけ見える (m)。攻撃すると解ける。
+// xray は探知で映る相手を壁越しにも見せる。fire_rate_multiplier、endless_ammo (弾も熱も減らない)、resupply (弾倉と予備を満たす) は、飛ぶ弾と溜める銃には効かない
+#define RIOT_ABILITY_EXTRA_FIELDS(X) \
+	X(std::string, launch) \
+	X(double, shock_radius) \
+	X(int, shock_damage) \
+	X(double, shock_push) \
+	X(double, shock_lift) \
+	X(double, shock_silence) \
+	X(double, field_radius) \
+	X(int, field_damage) \
+	X(double, field_interval) \
+	X(double, slow_time) \
+	X(double, slow_scale) \
+	X(double, cloak_distance) \
+	X(bool, xray) \
+	X(double, fire_rate_multiplier) \
+	X(bool, endless_ammo) \
+	X(bool, resupply)
+
+// クラス (classes.json)。members は versus.json のキャラクターの名前。残りは、クラスの全員が持つ特性の倍率
+#define RIOT_CLASS_FIELDS(X) \
+	X(std::string, name_key) \
+	X(std::string, trait_key) \
+	X(std::vector<std::string>, members) \
+	X(double, reload_time_multiplier) \
+	X(double, blast_taken_multiplier) \
+	X(double, step_multiplier) \
+	X(double, skill_cooldown_multiplier) \
+	X(double, ammo_found_multiplier)
+
 #define RIOT_CHARACTER_FIELDS(X) \
 	X(std::string, name_key) \
 	X(std::string, role_key) \
@@ -232,7 +265,7 @@
 
 // 飛ぶ弾 (ロケット、投げ物)。使わない部品は 0。lift は狙った向きから上へ足す角度、fuse は破裂するまでの時間、
 // self_damage は投げた本人への倍率、thing_damage は壁と砲台への威力、silence_time は技を使えなくする時間。
-// cloud_* は破裂した所に残る煙や炎。bot_use は ProjectileUse
+// cloud_* は破裂した所に残る煙や炎。cloud_slow_time が正なら、中の相手を cloud_slow_scale 倍の速さに落とす床。bot_use は ProjectileUse
 #define RIOT_PROJECTILE_FIELDS(X) \
 	X(std::string, name_key) \
 	X(double, speed) \
@@ -256,6 +289,8 @@
 	X(bool, cloud_blocks_sight) \
 	X(int, cloud_damage) \
 	X(double, cloud_interval) \
+	X(double, cloud_slow_time) \
+	X(double, cloud_slow_scale) \
 	X(std::string, launch_sound) \
 	X(std::string, bounce_sound) \
 	X(std::string, burst_sound) \
@@ -411,16 +446,33 @@ struct WeaponSettings
 	bool uses_burst() const { return trigger.burst_count > 1; }
 	// 押し続けて溜めると撃てる銃
 	bool uses_charge() const { return trigger.charge_time > 0.0; }
+	// 1発で倒す重い銃 (飛ぶ弾、溜める銃)。弾を増やす技と、連射を上げる技が効かない
+	bool is_heavy() const { return !projectile.empty() || uses_charge(); }
+};
+
+struct AbilityExtra
+{
+	RIOT_ABILITY_EXTRA_FIELDS(RIOT_DECLARE)
+	AbilityExtra() { slow_scale = fire_rate_multiplier = 1.0; }
 };
 
 struct AbilitySettings
 {
 	RIOT_ABILITY_FIELDS(RIOT_DECLARE)
+	AbilityExtra extra;
+};
+
+struct ClassSettings
+{
+	RIOT_CLASS_FIELDS(RIOT_DECLARE)
+	ClassSettings() { reload_time_multiplier = blast_taken_multiplier = step_multiplier = skill_cooldown_multiplier = ammo_found_multiplier = 1.0; }
 };
 
 struct CharacterSettings
 {
 	RIOT_CHARACTER_FIELDS(RIOT_DECLARE)
+	// 属するクラス (classes.json)
+	ClassSettings role;
 };
 
 struct VersusSettings
@@ -489,6 +541,8 @@ struct GameData
 	std::map<std::string, WeaponSettings> weapons;
 	std::map<std::string, CharacterSettings> characters;
 	std::map<std::string, AbilitySettings> abilities;
+	// 画面に並べる順
+	std::vector<ClassSettings> classes;
 };
 
 // files はファイル名 (player.json など) と中身の組。errors が空なら成功。

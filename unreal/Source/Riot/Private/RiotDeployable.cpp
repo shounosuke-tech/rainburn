@@ -238,7 +238,7 @@ URiotBodyComponent* ARiotDeployable::FindTarget() const
 		if (Body->GetOwner() == Placer || !Body->IsAlive() || Body->GetProtectedLeft() > 0.0) { continue; }
 		const FVector To = Body->GetOwner()->GetActorLocation();
 		const double Distance = FVector::Dist(From, To);
-		if (Distance > Nearest || GetWorld()->GetSubsystem<URiotWorld>()->IsSmoked(From, To) || GetWorld()->LineTraceTestByChannel(From, To, ECC_Visibility, Params)) { continue; }
+		if (Distance > Nearest || Body->IsCloakedFrom(From) || GetWorld()->GetSubsystem<URiotWorld>()->IsSmoked(From, To) || GetWorld()->LineTraceTestByChannel(From, To, ECC_Visibility, Params)) { continue; }
 		Nearest = Distance;
 		Best = Body;
 	}

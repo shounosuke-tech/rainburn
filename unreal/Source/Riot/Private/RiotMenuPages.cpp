@@ -40,8 +40,9 @@ const FLinearColor Soft(FColor(0xa8, 0xa0, 0xc4));
 const FLinearColor Dim(FColor(0x54, 0x4a, 0x78));
 const FLinearColor Glass(0.006f, 0.005f, 0.014f, 0.82f);
 
-// 6人の差し色 (versus.json の並び)
-const FColor Accents[] = {FColor(0x3f, 0xd0, 0xd8), FColor(0xe8, 0x43, 0x3f), FColor(0xf0, 0x5a, 0xd0), FColor(0xf2, 0xc1, 0x4e), FColor(0x4f, 0xb8, 0xa8), FColor(0xe0, 0x7a, 0x2a)};
+// 差し色 (versus.json の並び)
+const FColor Accents[] = {FColor(0x3f, 0xd0, 0xd8), FColor(0xe8, 0x43, 0x3f), FColor(0xf0, 0x5a, 0xd0), FColor(0xf2, 0xc1, 0x4e), FColor(0x4f, 0xb8, 0xa8), FColor(0xe0, 0x7a, 0x2a),
+	FColor(0xc8, 0x8a, 0x4a), FColor(0x9a, 0x7c, 0xe8), FColor(0x7f, 0xd4, 0xff), FColor(0xb6, 0xe0, 0x4a)};
 FLinearColor AccentOf(int32 Character) { return FLinearColor(Accents[Character % UE_ARRAY_COUNT(Accents)]); }
 
 const riot::GameData& Data() { return GEngine->GetEngineSubsystem<URiotDataSubsystem>()->Get(); }
@@ -485,18 +486,34 @@ struct FPages
 		const int32 Index = Menus.GetShownCharacter();
 		const riot::CharacterSettings& Who = Person(Index);
 		const FLinearColor Accent = AccentOf(Index);
-		// 棒は、6人の中でいちばん大きい値を満杯とする。
+		// 棒は、全員の中でいちばん大きい値を満杯とする。
 		double TopHealth = 1.0, TopSpeed = 1.0, TopRegen = 1.0;
 		const int32 Count = static_cast<int32>(Data().versus.characters.size());
-		const TSharedRef<SHorizontalBox> Cards = SNew(SHorizontalBox);
+		int32 Place = 0;
+		for (const int32 i : URiotMenus::CharacterOrder()) { if (i == Index) { break; } ++Place; }
 		for (int32 i = 0; i < Count; ++i)
 		{
 			TopHealth = FMath::Max(TopHealth, static_cast<double>(Person(i).max_health));
 			TopSpeed = FMath::Max(TopSpeed, Person(i).speed_multiplier);
 			TopRegen = FMath::Max(TopRegen, Person(i).regen_rate_multiplier);
-			Cards->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 10.0f, 0.0f)
+		}
+		// クラスごとに縦に並べる。
+		const TSharedRef<SHorizontalBox> Cards = SNew(SHorizontalBox);
+		TArray<TSharedRef<SVerticalBox>> Columns;
+		for (const riot::ClassSettings& Role : Data().classes)
+		{
+			const TSharedRef<SVerticalBox> Column = SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 0.0f, 0.0f, 6.0f)[Label(Word(Role.name_key), 14, Role.name_key == Who.role.name_key ? Yellow : Soft)];
+			Columns.Add(Column);
+			Cards->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 10.0f, 0.0f)[Column];
+		}
+		for (const int32 i : URiotMenus::CharacterOrder())
+		{
+			const int32 Role = static_cast<int32>(std::find_if(Data().classes.begin(), Data().classes.end(), [i](const riot::ClassSettings& Item) { return Item.name_key == Person(i).role.name_key; }) - Data().classes.begin());
+			if (!Columns.IsValidIndex(Role)) { continue; }
+			Columns[Role]->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 8.0f)
 			[
-				SNew(SBox).WidthOverride(121.0f).HeightOverride(58.0f)
+				SNew(SBox).WidthOverride(148.0f).HeightOverride(48.0f)
 				[
 					SNew(SButton).ButtonStyle(i == Index ? &MainStyle() : &PlainStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center).ContentPadding(FMargin(2.0f))
 					.OnClicked_Lambda([Weak = Weak, i] { if (Weak.IsValid()) { Weak->PreviewCharacter(i); } return FReply::Handled(); })
@@ -505,20 +522,21 @@ struct FPages
 			];
 		}
 		const auto Percent = [](double Value) { return FText::FromString(FString::Printf(TEXT("%d%%"), FMath::RoundToInt32(Value * 100.0))); };
-		const auto Move = [this, Index](int32 Way) { return [Weak = Weak, Next = Index + Way] { if (Weak.IsValid()) { Weak->PreviewCharacter(Next); } }; };
+		const auto Move = [this, Index](int32 Way) { return [Weak = Weak, Next = URiotMenus::NextCharacter(Index, Way)] { if (Weak.IsValid()) { Weak->PreviewCharacter(Next); } }; };
 		const auto Decide = [Weak = Weak, Index] { if (Weak.IsValid()) { Weak->ChooseCharacter(Index); Weak->Back(); } };
 		const riot::AbilitySettings& First = Data().abilities.at(Who.skill);
-		const FText Wait = Word("CHAR_SKILL_COOLDOWN", {{TEXT("seconds"), FText::FromString(FString::SanitizeFloat(First.cooldown, 0))}});
+		const FText Wait = Word("CHAR_SKILL_COOLDOWN", {{TEXT("seconds"), FText::FromString(FString::SanitizeFloat(FMath::RoundToDouble(First.cooldown * Who.role.skill_cooldown_multiplier * 10.0) / 10.0, 0))}});
 		return Framed(Word("CHAR_SCREEN"), 790.0, SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)[Label(Word(Who.name_key), 44, Accent)]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Press(INVTEXT("<"), Move(-1), 56.0)]
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(14.0f, 0.0f)[Label(FText::FromString(FString::Printf(TEXT("%d / %d"), Index + 1, Count)), 18, Soft)]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(14.0f, 0.0f)[Label(FText::FromString(FString::Printf(TEXT("%d / %d"), Place + 1, Count)), 18, Soft)]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Press(INVTEXT(">"), Move(1), 56.0)]
 			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 6.0f, 0.0f, 20.0f)[Label(Word(Who.role_key), 19, Cream, false, 780.0)]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 6.0f, 0.0f, 8.0f)[Label(Word(Who.role_key), 19, Cream, false, 780.0)]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 16.0f)[Label(Word("CLASS_LINE", {{TEXT("name"), Word(Who.role.name_key)}, {TEXT("trait"), Word(Who.role.trait_key)}}), 18, Yellow, false, 780.0)]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 4.0f)[Bar(Word("STAT_HEALTH"), Who.max_health / TopHealth, FText::AsNumber(Who.max_health), Accent)]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 4.0f)[Bar(Word("STAT_SPEED"), Who.speed_multiplier / TopSpeed, Percent(Who.speed_multiplier), Accent)]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 4.0f)[Bar(Word("STAT_REGEN"), Who.regen_rate_multiplier / TopRegen, Percent(Who.regen_rate_multiplier), Accent)]

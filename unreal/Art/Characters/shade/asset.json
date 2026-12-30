@@ -1,0 +1,10 @@
+{
+	"materials": {
+		"Suit": {"color": "#1A1822", "roughness": 0.72, "grime": 0.3, "bump": 1.4, "tiling": 0.5, "rim": 0.5, "rim_color": "#C8B8FF"},
+		"Cloak": {"color": "#3E3560", "roughness": 0.8, "grime": 0.35, "bump": 1.8, "tiling": 0.5, "rim": 0.55, "rim_color": "#C8B8FF"},
+		"Lining": {"color": "#221B38", "roughness": 0.75, "grime": 0.3, "bump": 1.2, "rim": 0.4},
+		"Plate": {"color": "#4A4658", "metallic": 0.4, "roughness": 0.5, "wear": 0.5, "wear_color": "#8A86A0", "grime": 0.3, "rim": 0.4, "rim_color": "#C8B8FF"},
+		"Metal": {"color": "#7F7C8C", "metallic": 0.85, "roughness": 0.42, "wear": 0.5, "grime": 0.35, "rim": 0.3},
+		"Light": {"color": "#9A6CFF", "glow": 8.0}
+	}
+}

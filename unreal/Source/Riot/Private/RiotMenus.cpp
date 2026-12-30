@@ -138,6 +138,26 @@ void URiotMenus::Show()
 
 int32 URiotMenus::GetShownCharacter() const { return Previewed >= 0 ? Previewed : URiotUser::Get().GetCharacter(); }
 
+TArray<int32> URiotMenus::CharacterOrder()
+{
+	const std::vector<std::string>& Names = Data().versus.characters;
+	TArray<int32> Order;
+	for (const riot::ClassSettings& Role : Data().classes)
+	{
+		for (int32 i = 0; i < static_cast<int32>(Names.size()); ++i)
+		{
+			if (std::find(Role.members.begin(), Role.members.end(), Names[static_cast<size_t>(i)]) != Role.members.end()) { Order.Add(i); }
+		}
+	}
+	return Order;
+}
+
+int32 URiotMenus::NextCharacter(int32 Index, int32 Way)
+{
+	const TArray<int32> Order = CharacterOrder();
+	return Order[Wrap(Order.Find(Index) + Way, Order.Num())];
+}
+
 void URiotMenus::PreviewCharacter(int32 Index)
 {
 	Previewed = Wrap(Index, static_cast<int32>(Data().versus.characters.size()));
@@ -150,7 +170,7 @@ void URiotMenus::ChooseCharacter(int32 Index)
 	if (ARiotPlayerController* Player = GetPlayer()) { Player->ServerChooseCharacter(static_cast<uint8>(Index)); }
 }
 
-void URiotMenus::StepCharacter(int32 Amount) { ChooseCharacter(Wrap(URiotUser::Get().GetCharacter() + Amount, static_cast<int32>(Data().versus.characters.size()))); }
+void URiotMenus::StepCharacter(int32 Amount) { ChooseCharacter(NextCharacter(URiotUser::Get().GetCharacter(), Amount)); }
 
 FString URiotMenus::GetMapName() const
 {

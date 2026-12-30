@@ -22,6 +22,9 @@ public:
 	double spin = 0.0;
 	// 溜めた時間 (秒)。0 なら溜めていない
 	double charge = 0.0;
+	// 技の効果。毎回の更新の前に Combat が入れるので、通信では送らない
+	double fire_scale = 1.0;
+	bool endless = false;
 
 	bool is_reloading() const { return reload_left > 0.0; }
 	double reload_progress() const { return is_reloading() ? 1.0 - reload_left / reload_total : 0.0; }
@@ -33,6 +36,8 @@ public:
 	void delay(double seconds);
 	void cancel_reload() { reload_left = 0.0; burst_left = 0; }
 	double charge_share() const { return settings->uses_charge() ? charge / settings->trigger.charge_time : 0.0; }
+	// 弾倉と予備を満たす。
+	void fill();
 	bool start_reload(double time_multiplier = 1.0);
 	// 時間を進め、この瞬間に撃ったかを返す。held は連射の銃で押しっぱなしのときだけ true。
 	// リロードが終わった瞬間を知りたいときは reload_finished を渡す (終わったら true が入る)。

@@ -37,6 +37,13 @@ constexpr double SpinSilent = 0.01;
 // 当たりの番号がこれ以上なら、人ではなく技で置いた物
 constexpr int32 FirstDeployable = 1000;
 constexpr double ChargeSteps = 65535.0;
+// 衝撃波の輪の粒の数、広がる時間 (秒)、大きさ (m)、床からの高さ (cm)
+constexpr int32 ShockPuffs = 64;
+constexpr double ShockTime = 0.4;
+constexpr double ShockSize = 0.16;
+constexpr double ShockHeight = 40.0;
+// 続く技の範囲を示す粒の間隔 (秒)
+constexpr double FieldShowTime = 0.015;
 // 突き抜けた壁の火花: 壁の中を進む刻み (cm)、調べる回数、出す数の上限
 constexpr double SparkStride = 15.0;
 constexpr int32 SparkSteps = 150;
@@ -100,7 +107,7 @@ riot::CombatEvents URiotWeaponComponent::AdvanceMove(double DeltaTime, const rio
 	}
 	for (int32 Slot = 0; Slot < 2; ++Slot)
 	{
-		if (Events.used[static_cast<size_t>(Slot)]) { UseAbility(*Events.used[static_cast<size_t>(Slot)], static_cast<riot::AbilitySlot>(Slot), Yaw); }
+		if (Events.used[static_cast<size_t>(Slot)]) { UseAbility(*Events.used[static_cast<size_t>(Slot)], static_cast<riot::AbilitySlot>(Slot), Yaw, Eye, Aim); }
 	}
 	if (GetOwner()->HasAuthority())
 	{
@@ -118,7 +125,11 @@ void URiotWeaponComponent::Throw(int32 Thrown, const riot::Vec3& Eye, const riot
 {
 	// 投げた数の奇数の番号。銃から撃った弾は偶数 (LaunchFrom)。
 	const int32 Id = GetCombat().throw_count() << 1 | 1;
-	const uint8 Kind = ARiotProjectile::KindOf(Data().throwing.throwables[static_cast<size_t>(Thrown)]);
+	Fling(ARiotProjectile::KindOf(Data().throwing.throwables[static_cast<size_t>(Thrown)]), Id, Eye, Aim);
+}
+
+void URiotWeaponComponent::Fling(uint8 Kind, int32 Id, const riot::Vec3& Eye, const riot::Vec3& Aim)
+{
 	if (IsLocal())
 	{
 		Swing = 1.0;
@@ -154,22 +165,112 @@ void URiotWeaponComponent::MulticastBurst_Implementation(uint8 Kind, int32 Id, F
 	ARiotProjectile::ShowBurst(*GetCharacter(), Kind, Id, At);
 }
 
-void URiotWeaponComponent::UseAbility(const riot::AbilitySettings& Ability, riot::AbilitySlot Slot, double Yaw)
+void URiotWeaponComponent::UseAbility(const riot::AbilitySettings& Ability, riot::AbilitySlot Slot, double Yaw, const riot::Vec3& Eye, const riot::Vec3& Aim)
 {
-	if (IsLocal()) { GetEffects()->Play(Ability.use_sound); }
+	if (IsLocal())
+	{
+		GetEffects()->Play(Ability.use_sound);
+		ShowShock(Ability);
+	}
+	if (!Ability.extra.launch.empty())
+	{
+		// 銃は同じ種類を撃たないので、使った回数を番号にしてよい。
+		const riot::AbilityState& State = GetCombat().abilities;
+		Fling(ARiotProjectile::KindOf(Ability.extra.launch), (Slot == riot::AbilitySlot::Skill ? State.skill_uses : State.ult_uses) << 1, Eye, Aim);
+	}
 	if (!GetOwner()->HasAuthority())
 	{
 		return;
 	}
 	MulticastAbility(static_cast<uint8>(Slot));
 	if (Ability.deploy != static_cast<int>(riot::Deploy::None)) { ARiotDeployable::Place(*GetCharacter(), Slot, Yaw); }
+	if (Ability.extra.shock_radius > 0.0) { AffectAround(Ability.extra, true); }
+	if (Ability.extra.field_radius > 0.0) { FieldWait = 0.0; }
+}
+
+void URiotWeaponComponent::AffectAround(const riot::AbilityExtra& Extra, bool bShock)
+{
+	URiotBodyComponent* Mine = GetCharacter()->GetBody();
+	Mine->EndProtection();
+	const FVector From = GetOwner()->GetActorLocation();
+	const double Radius = bShock ? Extra.shock_radius : Extra.field_radius;
+	const int32 Damage = bShock ? Extra.shock_damage : Extra.field_damage;
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(RiotShock), false, GetOwner());
+	bool bHit = false, bDowned = false;
+	FVector At = From;
+	// 倒すと一覧が変わることがあるので、写してから回す。
+	const TArray<TObjectPtr<URiotBodyComponent>> Bodies = GetWorld()->GetSubsystem<URiotWorld>()->Bodies;
+	for (URiotBodyComponent* Body : Bodies)
+	{
+		if (Body == Mine || !Body->IsAlive() || Body->GetProtectedLeft() > 0.0) { continue; }
+		const FVector To = Body->GetOwner()->GetActorLocation();
+		if (riot::body_distance(RiotUnits::ToCore(From), Body->CurrentPose(), Body->Shape) > Radius) { continue; }
+		// ダメージのある物は、壁の向こうへ届かない。
+		if (Damage > 0 && GetWorld()->LineTraceTestByChannel(From, To, ECC_Visibility, Params)) { continue; }
+		if (Damage > 0)
+		{
+			const URiotBodyComponent::EHurt Hurt = Body->ApplyDamage(Damage, Mine);
+			if (Hurt == URiotBodyComponent::EHurt::Ignored) { continue; }
+			bHit = true;
+			bDowned |= Hurt == URiotBodyComponent::EHurt::Downed;
+			At = To;
+		}
+		const ARiotCharacter* Person = Cast<ARiotCharacter>(Body->GetOwner());
+		if (!Person) { continue; }
+		if (Damage > 0) { Person->GetWeapon()->NotifyHurt(From); }
+		if (!Body->IsAlive()) { continue; }
+		riot::AbilityState& Theirs = Person->GetWeapon()->GetCombat().abilities;
+		if (Extra.slow_time > 0.0) { Theirs.slow(Extra.slow_time, Extra.slow_scale); }
+		if (bShock && Extra.shock_silence > 0.0) { Theirs.silence(Extra.shock_silence); }
+		if (bShock && Extra.shock_push > 0.0) { Person->GetRiotMovement()->Push((To - From).GetSafeNormal2D() * Extra.shock_push * RiotUnits::CmPerMeter + FVector(0.0, 0.0, Extra.shock_lift * RiotUnits::CmPerMeter)); }
+	}
+	if (bHit) { ClientReport(bDowned, false, At); }
+}
+
+void URiotWeaponComponent::ShowShock(const riot::AbilitySettings& Ability) const
+{
+	if (Ability.extra.shock_radius <= 0.0 || IsRunningDedicatedServer()) { return; }
+	const FLinearColor Color = FLinearColor(FColor::FromHex(UTF8_TO_TCHAR(Ability.glow_color.c_str()))) * 2.0f;
+	const FVector Feet = GetCharacter()->GetRiotMovement()->GetFeet() + FVector(0.0, 0.0, ShockHeight);
+	for (int32 i = 0; i < ShockPuffs; ++i)
+	{
+		const FVector Way = FRotator(0.0, 360.0 * i / ShockPuffs, 0.0).Vector();
+		GetEffects()->Puff(Feet + Way * 40.0, Way * Ability.extra.shock_radius * RiotUnits::CmPerMeter / ShockTime, ShockSize, Color, ShockTime);
+	}
+}
+
+void URiotWeaponComponent::UpdateFields(double DeltaTime)
+{
+	const riot::CharacterSettings& Who = GetCharacter()->GetBody()->GetCharacterSettings();
+	for (int32 Slot = 0; Slot < 2; ++Slot)
+	{
+		const riot::AbilitySettings& Ability = Data().abilities.at(Slot == 0 ? Who.skill : Who.ult);
+		const bool bActive = GetOwner()->GetLocalRole() == ROLE_SimulatedProxy ? (GetCharacter()->GetBody()->GetShownEffects() >> Slot & 1) != 0 : GetCombat().abilities.is_active(static_cast<riot::AbilitySlot>(Slot));
+		if (!bActive || Ability.extra.field_radius <= 0.0) { continue; }
+		if (GetOwner()->HasAuthority())
+		{
+			// 更新が遅れても、効く回数は時間で決まる。
+			for (FieldWait += DeltaTime; FieldWait >= Ability.extra.field_interval; FieldWait -= Ability.extra.field_interval) { AffectAround(Ability.extra, false); }
+		}
+		if (IsRunningDedicatedServer()) { continue; }
+		// 縁から中心へ吸い込まれる粒で、範囲を示す。
+		const FLinearColor Color(FColor::FromHex(UTF8_TO_TCHAR(Ability.glow_color.c_str())));
+		const FVector Feet = GetCharacter()->GetRiotMovement()->GetFeet();
+		for (FieldShowWait -= DeltaTime; FieldShowWait <= 0.0; FieldShowWait += FieldShowTime)
+		{
+			const FVector Way = FRotator(0.0, FMath::FRandRange(0.0, 360.0), 0.0).Vector();
+			GetEffects()->Puff(Feet + Way * Ability.extra.field_radius * RiotUnits::CmPerMeter + FVector(0.0, 0.0, FMath::FRandRange(5.0, 60.0)), Way * -260.0, FMath::FRandRange(0.05, 0.13), Color * 2.0f, 0.7);
+		}
+	}
 }
 
 void URiotWeaponComponent::MulticastAbility_Implementation(uint8 Slot)
 {
 	if (!IsLocal() && !IsRunningDedicatedServer() && Slot < 2)
 	{
-		GetEffects()->PlayAt(GetCombat().abilities.settings(static_cast<riot::AbilitySlot>(Slot)).use_sound, GetOwner()->GetActorLocation());
+		const riot::AbilitySettings& Ability = GetCombat().abilities.settings(static_cast<riot::AbilitySlot>(Slot));
+		GetEffects()->PlayAt(Ability.use_sound, GetOwner()->GetActorLocation());
+		ShowShock(Ability);
 	}
 }
 
@@ -802,6 +903,7 @@ void URiotWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 		UltSent.Charge = static_cast<uint16>(FMath::FloorToInt32(Abilities.ult_charge * ChargeSteps));
 		UltSent.Uses = static_cast<uint8>(Abilities.ult_uses);
 	}
+	UpdateFields(DeltaTime);
 	if (IsRunningDedicatedServer())
 	{
 		return;

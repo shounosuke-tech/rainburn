@@ -39,6 +39,10 @@ constexpr double FlameTime = 0.006;
 // 炎が届くかを調べる高さ (cm)
 constexpr double FlameHeight = 40.0;
 constexpr float FireLight = 9.0f;
+constexpr float FrostLight = 4.0f;
+// 凍った床を調べ直す間隔と、冷気の粒の間隔 (秒)
+constexpr double FreezeTime = 0.1;
+constexpr double MistTime = 0.03;
 } // namespace
 
 ARiotCloud::ARiotCloud()
@@ -84,6 +88,8 @@ bool ARiotCloud::Hides(const FVector& From, const FVector& To) const
 	return Settings && Settings->cloud_blocks_sight
 		&& riot::is_smoked(RiotUnits::ToCore(From), RiotUnits::ToCore(To), RiotUnits::ToCore(GetMiddle()), Settings->cloud_radius * GetShare(), GEngine->GetEngineSubsystem<URiotDataSubsystem>()->Get().throwing.bot_smoke_sight);
 }
+
+bool ARiotCloud::IsFrozen() const { return GetSettings() && GetSettings()->cloud_slow_time > 0.0; }
 
 bool ARiotCloud::IsBurning() const { return GetSettings() && GetSettings()->cloud_damage > 0; }
 
@@ -141,7 +147,7 @@ void ARiotCloud::Build()
 	Light->SetupAttachment(RootComponent);
 	Light->SetRelativeLocation(FVector(0.0, 0.0, 70.0));
 	Light->SetIntensityUnits(ELightUnits::Candelas);
-	Light->SetIntensity(IsBurning() ? FireLight : 0.0f);
+	Light->SetIntensity(IsBurning() ? FireLight : IsFrozen() ? FrostLight : 0.0f);
 	Light->SetAttenuationRadius(static_cast<float>(Radius * 2.5));
 	Light->SetLightColor(Color);
 	Light->SetCastShadows(false);
@@ -162,7 +168,12 @@ void ARiotCloud::Build()
 			Shades[i % 3]->AddInstance(FTransform(FQuat::Identity, FVector(FMath::Cos(Angle) * Flat2, FMath::Sin(Angle) * Flat2, Z) * Radius * PuffAt, FVector(Size * 2.0 / 100.0)));
 		}
 	}
-	if (IsBurning())
+	if (IsFrozen())
+	{
+		// 凍った床。踏む所がはっきり見えるよう、薄い円盤にする。
+		AddParts(TEXT("/Engine/BasicShapes/Cylinder"), TEXT("/Game/Greybox/M_Flat"), Color * 0.35f)->AddInstance(FTransform(FQuat::Identity, FVector(0.0, 0.0, 1.0), FVector(Radius * 2.0, Radius * 2.0, 2.0) / 100.0));
+	}
+	if (IsBurning() || IsFrozen())
 	{
 		// どこまでが危ないかを、床の輪で示す。
 		UInstancedStaticMeshComponent* Ring = AddParts(TEXT("/Engine/BasicShapes/Cube"), TEXT("/Game/Greybox/M_Glow"), Color * 1.5f);
@@ -178,6 +189,21 @@ void ARiotCloud::Build()
 		UGameplayStatics::SpawnSoundAttached(Sound, RootComponent, NAME_None, FVector::ZeroVector, EAttachLocation::KeepRelativeOffset, true, URiotEffects::GetVolume(), 1.0f, 0.0f, Effects->GetAttenuation());
 	}
 	Puffs->SetRelativeScale3D(FVector(0.05));
+}
+
+void ARiotCloud::Freeze()
+{
+	const riot::ProjectileSettings& Settings = *GetSettings();
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(RiotFrost), false, this);
+	for (const URiotBodyComponent* Body : GetWorld()->GetSubsystem<URiotWorld>()->Bodies)
+	{
+		const ARiotCharacter* Person = Cast<ARiotCharacter>(Body->GetOwner());
+		const riot::Vec3 Feet = Body->CurrentPose().position;
+		if (!Person || Person == Placer.Get() || !Body->IsAlive() || Body->GetProtectedLeft() > 0.0 || !riot::stands_in(RiotUnits::ToCore(GetActorLocation()), Settings.cloud_radius, Feet)) { continue; }
+		const FVector Low(0.0, 0.0, FlameHeight);
+		if (GetWorld()->LineTraceTestByChannel(GetActorLocation() + Low, RiotUnits::ToUnreal(Feet) + Low, ECC_Visibility, Params)) { continue; }
+		Person->GetWeapon()->GetCombat().abilities.slow(Settings.cloud_slow_time, Settings.cloud_slow_scale);
+	}
 }
 
 void ARiotCloud::Burn()
@@ -196,7 +222,7 @@ void ARiotCloud::Burn()
 		// 薄い壁の向こうには届かない。
 		if (GetWorld()->LineTraceTestByChannel(From, To, ECC_Visibility, Params)) { continue; }
 		const bool bSelf = By && Body->GetOwner() == By;
-		const URiotBodyComponent::EHurt Hurt = Body->ApplyDamage(FMath::Max(FMath::RoundToInt32(Settings.cloud_damage * (bSelf ? Settings.self_damage : 1.0)), 1), By ? By->GetBody() : nullptr);
+		const URiotBodyComponent::EHurt Hurt = Body->ApplyDamage(FMath::Max(FMath::RoundToInt32(Settings.cloud_damage * (bSelf ? Settings.self_damage : 1.0) * Body->GetCharacterSettings().role.blast_taken_multiplier), 1), By ? By->GetBody() : nullptr);
 		if (Hurt == URiotBodyComponent::EHurt::Ignored) { continue; }
 		if (const ARiotCharacter* Person = Cast<ARiotCharacter>(Body->GetOwner())) { Person->GetWeapon()->NotifyHurt(GetActorLocation()); }
 		if (!bSelf)
@@ -227,12 +253,31 @@ void ARiotCloud::Tick(float DeltaSeconds)
 			Burn();
 		}
 	}
+	if (HasAuthority() && IsFrozen())
+	{
+		BurnWait += DeltaSeconds;
+		if (BurnWait >= FreezeTime)
+		{
+			BurnWait = 0.0;
+			Freeze();
+		}
+	}
 	if (!Light)
 	{
 		return;
 	}
 	const double Share = GetShare();
 	Puffs->SetRelativeScale3D(FVector(FMath::Max(Share, 0.01)));
+	if (IsFrozen())
+	{
+		Light->SetIntensity(static_cast<float>(FrostLight * Share));
+		for (FlameWait -= DeltaSeconds; FlameWait <= 0.0; FlameWait += MistTime)
+		{
+			const FVector Way = FRotator(0.0, FMath::FRandRange(0.0, 360.0), 0.0).Vector() * FMath::Sqrt(FMath::FRand()) * GetRadius() * RiotUnits::CmPerMeter * Share;
+			GetWorld()->GetSubsystem<URiotEffects>()->Puff(GetActorLocation() + Way + FVector(0.0, 0.0, 6.0), FVector(0.0, 0.0, FMath::FRandRange(20.0, 70.0)), FMath::FRandRange(0.03, 0.08), FLinearColor::LerpUsingHSV(Color, FLinearColor::White, 0.5f), FMath::FRandRange(0.4, 0.9));
+		}
+		return;
+	}
 	if (!IsBurning())
 	{
 		Puffs->AddLocalRotation(FRotator(0.0, SmokeTurn * DeltaSeconds, 0.0));

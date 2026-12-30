@@ -96,6 +96,9 @@ public:
 
 	// 他の人に見えている、効果の続いている技。1: スキル、2: ULT
 	uint8 GetShownEffects() const { return Sent.Effects; }
+	// 姿を消す技の間で、Eye (cm) からは遠くて見えないか
+	bool IsCloakedFrom(const FVector& Eye) const;
+	const riot::CharacterSettings& GetCharacterSettings() const;
 	// 溜め撃ちの銃を溜めているか (参加者の画面の、他の人の体)
 	bool IsShownCharging() const;
 	// 届いた、持っている銃の数値。素手なら先頭の銃

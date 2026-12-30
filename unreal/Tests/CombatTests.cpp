@@ -153,6 +153,8 @@ TEST(Combat_SerializeAndReplay)
 	for (int index = 0; index < static_cast<int>(live_data().versus.weapons.size()); ++index)
 	{
 		Combat a(live_data());
+		// リロードの特性がない人で試す。
+		a.set_character(4);
 		a.equip(1, index, 30);
 		const auto input_at = [](int i)
 		{

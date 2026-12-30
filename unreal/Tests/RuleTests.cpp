@@ -15,7 +15,7 @@ TEST(Data_Live)
 {
 	const GameData& data = live_data();
 	CHECK(!data.versus.maps.empty());
-	CHECK(data.versus.characters.size() == 6);
+	CHECK(data.versus.characters.size() == 10);
 	CHECK(data.versus.bot_count < data.net.max_players);
 	CHECK(data.player.crouch_height > data.player.crouch_eye_height);
 	CHECK(data.player.slide_enter_speed > data.player.walk_speed && data.player.slide_enter_speed < data.player.sprint_speed);

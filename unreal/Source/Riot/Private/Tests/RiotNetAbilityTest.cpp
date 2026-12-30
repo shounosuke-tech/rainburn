@@ -17,11 +17,11 @@
 #include "RiotRoom.h"
 #include "RiotWeaponComponent.h"
 
-// 部屋の人と参加者1人が、6人のキャラクターで技を全部使う。往復 0.1 秒の遅れと少しの欠けの中で、両方の画面が合うか。
+// 部屋の人と参加者1人が、全員のキャラクターで技を全部使う。往復 0.1 秒の遅れと少しの欠けの中で、両方の画面が合うか。
 NETWORK_TEST_CLASS(NetAbility, "Riot")
 {
 	using Combat = riot::Combat;
-	static constexpr int32 Count = 6;
+	static constexpr int32 Count = 10;
 
 	FPIENetworkComponent<FBasePIENetworkComponentState> Network{TestRunner, TestCommandBuilder, bInitializing};
 	FPacketSimulationSettings Lag;
@@ -63,6 +63,8 @@ NETWORK_TEST_CLASS(NetAbility, "Riot")
 		const riot::CharacterSettings& Settings = Data().characters.at(Data().versus.characters[static_cast<size_t>(Who)]);
 		return Data().abilities.at(bUlt ? Settings.ult : Settings.skill);
 	}
+	// 目の前の相手に、スキルが与えるダメージ
+	static int32 DamageOf(const riot::AbilitySettings& Skill) { return Skill.hit_damage + Skill.extra.shock_damage + (Skill.extra.launch.empty() ? 0 : Data().projectiles.at(Skill.extra.launch).damage); }
 	static int32 Things(UWorld* World)
 	{
 		int32 Found = 0;
@@ -144,8 +146,8 @@ NETWORK_TEST_CLASS(NetAbility, "Riot")
 					ASSERT_THAT(IsTrue(FMath::Abs(Of(Other(Server)).abilities.skill_left - Of(Me(Client)).abilities.skill_left) < 0.15, TEXT("待ち時間がそろう")));
 					ASSERT_THAT(IsTrue(Gap() < 5.0, TEXT("位置がそろう")));
 					// 1回は、わざと落としている 1% の取りこぼしの分。
-					ASSERT_THAT(IsTrue(Fixes <= (Skill.hit_damage > 0 ? 3 : 2), TEXT("手元の予測が外れない")));
-					ASSERT_THAT(IsTrue(Lost == Skill.hit_damage, TEXT("部屋が威力を決める")));
+					ASSERT_THAT(IsTrue(Fixes <= (DamageOf(Skill) > 0 ? 3 : 2), TEXT("手元の予測が外れない")));
+					ASSERT_THAT(IsTrue(Lost == DamageOf(Skill), TEXT("部屋が威力を決める")));
 					ASSERT_THAT(IsTrue(Things(Server) == (Skill.deploy ? 1 : 0) && Things(Client) == Things(Server), TEXT("置いた物が両方にある")));
 					ASSERT_THAT(IsTrue(Other(Server)->GetBody()->GetHealth() == 30 + Skill.heal_amount && Me(Client)->GetBody()->GetHealth() == 30 + Skill.heal_amount, TEXT("体力がそろう")));
 					ASSERT_THAT(IsTrue(Of(Me(Client)).abilities.reveal_radius() == Skill.reveal_radius, TEXT("探知が手元で効く")));
@@ -204,13 +206,13 @@ NETWORK_TEST_CLASS(NetAbility, "Riot")
 					const riot::AbilitySettings& Skill = Ability(Who, false);
 					const int32 Lost = Me(Client)->GetBody()->GetMaxHealth() - Me(Client)->GetBody()->GetHealth();
 					ASSERT_THAT(IsTrue(Of(Me(Server)).abilities.skill_uses == 1, TEXT("使えた")));
-					ASSERT_THAT(IsTrue(Lost == Skill.hit_damage, TEXT("受けたダメージが参加者に出る")));
+					ASSERT_THAT(IsTrue(Lost == DamageOf(Skill), TEXT("受けたダメージが参加者に出る")));
 					ASSERT_THAT(IsTrue((Other(Client)->GetBody()->GetShownEffects() & 1) == (Skill.duration > 0.0 ? 1 : 0), TEXT("効果が参加者に見える")));
 					ASSERT_THAT(IsTrue(Things(Client) == (Skill.deploy ? 1 : 0) && Things(Server) == Things(Client), TEXT("置いた物が参加者に見える")));
 					// 突進した後の姿が、参加者の画面でも同じ所にある。
 					ASSERT_THAT(IsTrue(FVector::Dist(Me(Server)->GetActorLocation(), Other(Client)->GetActorLocation()) < 10.0, TEXT("突進した先が同じ")));
 					ASSERT_THAT(IsTrue(Gap() < 5.0, TEXT("押された後も位置がそろう")));
-					if (Skill.hit_push > 0.0) { ASSERT_THAT(IsTrue(((Me(Client)->GetActorLocation() - Spot) | Way) > 480.0, TEXT("押し飛ばされる"))); }
+					if (Skill.hit_push > 0.0 || Skill.extra.shock_push > 0.0) { ASSERT_THAT(IsTrue(((Me(Client)->GetActorLocation() - Spot) | Way) > 480.0, TEXT("押し飛ばされる"))); }
 					for (ARiotDeployable* Item : TActorRange<ARiotDeployable>(Server)) { Item->Destroy(); }
 					Of(Me(Server)).abilities.ult_charge = 1.0;
 					StartTime = Server->GetTimeSeconds();
@@ -233,12 +235,17 @@ NETWORK_TEST_CLASS(NetAbility, "Riot")
 						StartTime = Server->GetTimeSeconds();
 					}
 				});
+			if (!Ability(Who, true).deploy) { continue; }
+			Network
+				.UntilServer([this](FBasePIENetworkComponentState&) { return After(Server, 0.4); })
+				.ThenClient(0, [this](FBasePIENetworkComponentState&) { Press(Guest.fire_presses); Send(); })
+				.UntilClient(0, [this](FBasePIENetworkComponentState&) { return Things(Client) == 0 && Things(Server) == 0; }, FTimespan::FromSeconds(3))
+				.ThenClient(0, [this](FBasePIENetworkComponentState&) {
+					ASSERT_THAT(IsTrue(Me(Client)->GetWeapon()->ConfirmedHits > 0, TEXT("壊した印が出る")));
+					Guest.aim = false;
+					Send();
+				});
 		}
-		Network
-			.UntilServer([this](FBasePIENetworkComponentState&) { return After(Server, 0.4); })
-			.ThenClient(0, [this](FBasePIENetworkComponentState&) { Press(Guest.fire_presses); Send(); })
-			.UntilClient(0, [this](FBasePIENetworkComponentState&) { return Things(Client) == 0 && Things(Server) == 0; }, FTimespan::FromSeconds(3))
-			.ThenClient(0, [this](FBasePIENetworkComponentState&) { ASSERT_THAT(IsTrue(Me(Client)->GetWeapon()->ConfirmedHits > 0, TEXT("壊した印が出る"))); });
 	}
 };
 

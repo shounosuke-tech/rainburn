@@ -99,7 +99,7 @@ FloorItems::Took FloorItems::touch(Combat& combat, const Vec3& feet)
 			// 手に持っている銃の弾になる。
 			WeaponState& held = combat.loadout.held();
 			const int amount = held.get_settings().pickup_ammo;
-			if (held.add_reserve(amount > 0 ? amount : BoxAmmo) <= 0) { continue; }
+			if (held.add_reserve(combat.loadout.found(amount > 0 ? amount : BoxAmmo)) <= 0) { continue; }
 			take(i);
 			return Took::Ammo;
 		}

@@ -405,7 +405,7 @@ def slash(b):
 
 
 def ult(b):
-    """ULT を使う: 力がたまって上がり、はじけて広がる。6人で共通なので、技の音より大きく、長い。"""
+    """ULT を使う: 力がたまって上がり、はじけて広がる。全員で共通なので、技の音より大きく、長い。"""
     t = b.time(0.85)
     rise = 70 + 260 * (1 - np.exp(-t / 0.14))
     voice = sum(np.sin(2 * np.pi * np.cumsum(rise * k * (1 + d)) / b.rate) / k ** 0.8 for k in (1, 2, 3, 4, 5) for d in (-0.006, 0.006))
@@ -415,6 +415,47 @@ def ult(b):
     for i, pitch in enumerate((293.7, 440.0, 587.3)):
         b.add(b.ring(0.6, [(pitch, 1), (pitch * 2, 0.4), (pitch * 3.01, 0.2)], 0.2, attack=0.004), 0.15 + i * 0.03, 0.4)
     return b.drive(2.0).alley(0.3, 1.2, 5000)
+
+
+def shock(b):
+    """衝撃波: 地面を打つ重い一撃と、外へ広がる低い波。"""
+    b.add(b.sweep(0.5, 210, 34, 0.05, 0.16, shape=2.4), 0, 1.6)
+    b.add(b.noise(0.12, 250, 2600, 0.025), 0, 1.5)
+    t = b.time(0.6)
+    b.add(b.band(b.random.standard_normal(len(t)), 120, 900) * np.minimum(t / 0.05, 1) * np.exp(-t / 0.16), 0.03, 1.5)
+    return b.drive(3.0).alley(0.28, 1.1, 3000)
+
+
+def cloak(b):
+    """光学迷彩: 高い音がほどけながら下がり、空気に溶ける。"""
+    t = b.time(0.7)
+    for i, pitch in enumerate((1760, 2217, 2637)):
+        fall = pitch * (0.45 + 0.55 * np.exp(-t / 0.18))
+        b.add(np.sin(2 * np.pi * np.cumsum(fall) / b.rate + 2.5 * np.sin(2 * np.pi * 23 * t)) * np.minimum(t / 0.02, 1) * np.exp(-t / 0.2), i * 0.03, 0.45)
+    b.add(b.band(b.random.standard_normal(len(t)), 2500, 9000) * np.sin(np.pi * np.minimum(t / 0.5, 1)) ** 2, 0, 0.5)
+    return b.drive(1.3).alley(0.3, 1.0, 7000)
+
+
+def frost_burst(b):
+    """冷却弾: 玉が割れ、床がぱりぱりと凍っていく。"""
+    b.add(b.noise(0.08, 2500, 12000, 0.014), 0, 1.2)
+    b.add(b.sweep(0.25, 300, 80, 0.03, 0.07, shape=2.0), 0, 0.8)
+    for i in range(26):
+        at = 0.02 + 0.6 * b.random.random() ** 1.6
+        pitch = 2400 + 4600 * b.random.random()
+        b.add(b.ring(0.1, [(pitch, 1), (pitch * 1.47, 0.5), (pitch * 2.09, 0.25)], 0.016), at, (0.15 + 0.35 * b.random.random()) * (1 - at))
+    b.add(b.noise(0.7, 3000, 10000, 0.2, attack=0.04), 0.02, 0.4)
+    return b.drive(1.6).alley(0.22, 0.8, 8000)
+
+
+def supply(b):
+    """補給: 箱の留め金、弾倉を続けて2つ差す音。"""
+    b.click(0, 2600, 0.7)
+    clank(b, 0.02, 1500, 0.6, 0.1)
+    for at in (0.14, 0.3):
+        b.add(b.sweep(0.08, 260, 110, 0.012, 0.025, shape=2.0), at, 0.9)
+        clank(b, at, 900, 0.9, 0.12)
+    return b.drive(1.6).alley(0.18, 0.6)
 
 
 def shoot_rocket(b):
@@ -628,7 +669,7 @@ SECONDS = {"shoot_handgun": 0.7, "shoot_smg": 0.45, "shoot_rifle": 0.85, "shoot_
            "hit": 0.08, "headshot": 0.35, "down": 0.6, "wall": 0.25, "player_hurt": 0.28, "empty": 0.1, "punch": 0.28, "kick": 0.45, "bounce": 0.45,
            "mag_out": 0.28, "mag_in": 0.25, "mag_out_rifle": 0.36, "mag_in_rifle": 0.3, "mag_out_lmg": 0.5, "mag_in_lmg": 0.4, "rack_pistol": 0.42, "rack_rifle": 0.5, "bolt": 0.65, "pump": 0.5, "shell_in": 0.22,
            "reload_start": 0.14, "reload_end": 0.16, "overheat": 0.9, "spin_loop": 0.5,
-           "barrier": 0.6, "break": 0.45, "dash": 0.3, "heal": 0.6, "pulse": 0.95, "ram": 0.42, "slash": 0.34, "ult": 0.95,
+           "barrier": 0.6, "break": 0.45, "dash": 0.3, "heal": 0.6, "pulse": 0.95, "ram": 0.42, "slash": 0.34, "ult": 0.95, "shock": 0.8, "cloak": 0.8, "frost_burst": 0.85, "supply": 0.55,
            "shoot_rocket": 1.3, "rocket_in": 0.4, "blast": 2.2, "smoke_burst": 1.6, "fire_burst": 1.0, "fire_loop": 2.0, "emp_burst": 0.9, "throw": 0.32, "grenade_bounce": 0.2,
            "shoot_revolver": 1.1, "shoot_burst": 0.6, "shoot_marksman": 1.2, "shoot_autoshotgun": 1.0, "shoot_launcher": 0.6, "shoot_railgun": 1.5, "shoot_omen": 1.4, "omen_burst": 1.3, "charge_railgun": 0.7, "land": 0.35, "slide": 0.65,
            **{name: 0.32 for name in STEPS}}
@@ -644,6 +685,7 @@ GOAL = {"shoot_handgun": -13.3, "shoot_smg": -14.5, "shoot_rifle": -11.8, "shoot
         "barrier": -14.1, "break": -7.6, "dash": -9.6, "heal": -12.2, "pulse": -10.4, "ram": -15.2, "slash": -9.1, "ult": -13.3,
         # ここから下は Godot 版にない音。近い役割の音に合わせた仮の値で、遊んで決める
         "shoot_rocket": -11.5, "rocket_in": -15.9, "blast": -12.0, "smoke_burst": -14.0, "fire_burst": -11.0, "fire_loop": -17.0, "emp_burst": -10.5, "throw": -20.0, "grenade_bounce": -14.0,
+        "shock": -11.0, "cloak": -14.0, "frost_burst": -12.0, "supply": -14.0,
         "shoot_revolver": -11.6, "shoot_burst": -13.0, "shoot_marksman": -11.3, "shoot_autoshotgun": -12.1, "shoot_launcher": -13.0, "shoot_railgun": -10.7, "shoot_omen": -11.5, "omen_burst": -11.0, "charge_railgun": -17.0, "land": -17.0, "slide": -20.0,
         **{name: -19.0 for name in STEPS}}
 

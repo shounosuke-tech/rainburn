@@ -31,6 +31,8 @@ private:
 	void DrawThrowables(const URiotWeaponComponent& Weapon);
 	// 煙の中にいる間は、周りを灰色で覆う。
 	void DrawSmoke();
+	// 透視の技の間、周りの相手を壁越しに枠で示す。
+	void DrawXray(const ARiotCharacter& Character);
 	void DrawAbilities(const URiotWeaponComponent& Weapon);
 	void DrawHealth(const ARiotCharacter& Character);
 	void DrawMatch(const ARiotGameState& Match, const ARiotCharacter& Character);

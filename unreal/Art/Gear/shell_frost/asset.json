@@ -1,0 +1,7 @@
+{
+	"materials": {
+		"Metal": {"color": "#8A929C", "metallic": 0.7, "roughness": 0.45, "wear": 0.5, "grime": 0.35, "bump": 0.7},
+		"Ice": {"color": "#7FD4FF", "glow": 5.0}
+	},
+	"sockets": {}
+}

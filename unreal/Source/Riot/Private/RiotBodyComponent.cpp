@@ -3,7 +3,9 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Net/UnrealNetwork.h"
@@ -99,6 +101,19 @@ void URiotBodyComponent::SetCharacter(int32 Index)
 		SetMaxHealth(Settings.max_health);
 		if (Regen) { EnableRegen(); }
 	}
+}
+
+const riot::CharacterSettings& URiotBodyComponent::GetCharacterSettings() const { return Data().characters.at(Data().versus.characters[static_cast<size_t>(Who)]); }
+
+bool URiotBodyComponent::IsCloakedFrom(const FVector& Eye) const
+{
+	const riot::CharacterSettings& Settings = GetCharacterSettings();
+	double Near = 0.0;
+	for (int32 Slot = 0; Slot < 2; ++Slot)
+	{
+		if (Sent.Effects >> Slot & 1) { Near = FMath::Max(Near, Data().abilities.at(Slot == 0 ? Settings.skill : Settings.ult).extra.cloak_distance); }
+	}
+	return Near > 0.0 && FVector::Dist(Eye, GetOwner()->GetActorLocation()) > Near * RiotUnits::CmPerMeter;
 }
 
 riot::Pose URiotBodyComponent::CurrentPose() const
@@ -260,8 +275,10 @@ void URiotBodyComponent::UpdateSteps(double DeltaTime, const riot::Pose& Pose, u
 	In.sliding = (Acts & ERiotAct::Slide) != 0;
 	In.crouched = Pose.height < riot::motion::StandHeight - 0.2;
 	if (bOwn) { In.footfalls = Me->GetGunView()->GetFootfalls(); }
-	const riot::StepSound Sound = Steps.advance(DeltaTime, Data().footsteps, In);
+	riot::StepSound Sound = Steps.advance(DeltaTime, Data().footsteps, In);
 	if (Sound.kind == riot::StepSound::Kind::None) { return; }
+	Sound.volume *= GetCharacterSettings().role.step_multiplier;
+	Sound.distance *= GetCharacterSettings().role.step_multiplier;
 	++StepCount;
 	LastStep = GetWorld()->GetSubsystem<URiotEffects>()->Footstep(Sound, RiotUnits::ToUnreal(Pose.position), bOwn);
 }
@@ -310,7 +327,9 @@ void URiotBodyComponent::UpdateParts(double Height, bool bAlive)
 	Head->SetRelativeLocation(FVector(0.0, 0.0, riot::head_height(Height, Shape) * RiotUnits::CmPerMeter - Half));
 	bShownAlive = bAlive;
 	// 無敵の間は点滅する。撃っても効かないと分かる。
-	const bool bShown = !(bAlive && GetWorld() && GetProtectedLeft() > 0.0 && FMath::Fmod(GetWorld()->GetTimeSeconds(), BlinkTime * 2.0) > BlinkTime);
+	const APlayerController* Viewer = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	const bool bCloaked = bAlive && Viewer && Viewer->PlayerCameraManager && IsCloakedFrom(Viewer->PlayerCameraManager->GetCameraLocation());
+	const bool bShown = !bCloaked && !(bAlive && GetWorld() && GetProtectedLeft() > 0.0 && FMath::Fmod(GetWorld()->GetTimeSeconds(), BlinkTime * 2.0) > BlinkTime);
 	Torso->SetVisibility(bShown && bAlive && !bFigureReady);
 	Head->SetVisibility(bShown && bAlive && !bFigureReady);
 	Figure->SetVisibility(bShown && bFigureReady, true);
@@ -324,7 +343,7 @@ void URiotBodyComponent::UpdateFigure(double DeltaTime, const riot::Pose& Pose)
 		return;
 	}
 	const std::vector<std::string>& Guns = Data().versus.weapons;
-	const riot::CharacterSettings& Settings = Data().characters.at(Data().versus.characters[static_cast<size_t>(Who)]);
+	const riot::CharacterSettings& Settings = GetCharacterSettings();
 	FString Held = Guns.size() > static_cast<size_t>(static_cast<uint8>(Sent.Gun)) ? FString(UTF8_TO_TCHAR(Guns[Sent.Gun].c_str())) : FString();
 	// 効いている技が分かるよう、体をその技の色で光らせる。
 	FLinearColor Glow = FLinearColor::Black;

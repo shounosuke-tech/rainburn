@@ -1,0 +1,10 @@
+{
+	"materials": {
+		"Coat": {"color": "#A9C2D2", "roughness": 0.78, "grime": 0.45, "bump": 1.8, "tiling": 0.5, "rim": 0.5, "rim_color": "#D8F2FF"},
+		"Navy": {"color": "#22344C", "roughness": 0.75, "grime": 0.45, "bump": 1.6, "tiling": 0.5, "rim": 0.5, "rim_color": "#A8DCFF"},
+		"Black": {"color": "#14161C", "roughness": 0.55, "wear": 0.4, "wear_color": "#5B6068", "wear_metal": 0.0, "grime": 0.25, "bump": 1.0, "rim": 0.4},
+		"Fur": {"color": "#DDE6EA", "roughness": 0.9, "grime": 0.2, "bump": 2.4, "rim": 0.5, "rim_color": "#FFFFFF"},
+		"Metal": {"color": "#8A929C", "metallic": 0.8, "roughness": 0.42, "wear": 0.5, "grime": 0.4, "rim": 0.3},
+		"Light": {"color": "#5CC4FF", "glow": 7.0}
+	}
+}
