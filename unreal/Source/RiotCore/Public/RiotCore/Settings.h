@@ -277,7 +277,7 @@
 
 // 引き金の部品 (gun_triggers.json)。書いていない銃は、1発ずつの普通の引き金。
 // burst_count は1回で続けて出る数、burst_rate はその間の速さ (発/秒)。最後の1発から次までは shots_per_second で決まる。
-// charge_time は押し続けて撃てるまでの時間 (離すとやり直し)。pierces なら人を突き抜け、壁で止まる
+// charge_time は押し続けて撃てるまでの時間 (離すとやり直し)。pierces なら人も、壁も、技で置いた物も突き抜け、届く距離の端まで進む
 #define RIOT_TRIGGER_FIELDS(X) \
 	X(int, burst_count) \
 	X(double, burst_rate) \

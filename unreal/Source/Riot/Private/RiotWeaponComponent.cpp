@@ -37,6 +37,10 @@ constexpr double SpinSilent = 0.01;
 // 当たりの番号がこれ以上なら、人ではなく技で置いた物
 constexpr int32 FirstDeployable = 1000;
 constexpr double ChargeSteps = 65535.0;
+// 突き抜けた壁の火花: 壁の中を進む刻み (cm)、調べる回数、出す数の上限
+constexpr double SparkStride = 15.0;
+constexpr int32 SparkSteps = 150;
+constexpr int32 SparkMost = 10;
 
 const FLinearColor WallColor(0.9f, 0.87f, 0.75f);
 const FLinearColor HitColor(0.9f, 0.53f, 0.08f);
@@ -225,7 +229,7 @@ bool URiotWeaponComponent::CheckDashHit(const riot::motion::MoveState& Move, dou
 	return true;
 }
 
-URiotWeaponComponent::FShotHit URiotWeaponComponent::Resolve(const riot::Vec3& From, const riot::Vec3& To, bool bIncludeSelf, double ViewTime, TConstArrayView<int32> Skip) const
+URiotWeaponComponent::FShotHit URiotWeaponComponent::Resolve(const riot::Vec3& From, const riot::Vec3& To, bool bIncludeSelf, double ViewTime, TConstArrayView<int32> Skip, bool bThrough) const
 {
 	FShotHit Result;
 	double Nearest = (To - From).length();
@@ -235,7 +239,16 @@ URiotWeaponComponent::FShotHit URiotWeaponComponent::Resolve(const riot::Vec3& F
 	}
 	const FCollisionQueryParams Params(SCENE_QUERY_STAT(RiotShot), true);
 	FHitResult Wall;
-	if (GetWorld()->LineTraceSingleByChannel(Wall, RiotUnits::ToUnreal(From), RiotUnits::ToUnreal(To), ECC_Visibility, Params))
+	const TArray<TObjectPtr<ARiotDeployable>>& Things = GetWorld()->GetSubsystem<URiotWorld>()->Deployables;
+	for (int32 i = 0; bThrough && i < Things.Num(); ++i)
+	{
+		if (Skip.Contains(FirstDeployable + i) || !Things[i]->ActorLineTraceSingle(Wall, RiotUnits::ToUnreal(From), RiotUnits::ToUnreal(To), ECC_Visibility, Params)) { continue; }
+		const riot::Vec3 At = RiotUnits::ToCore(Wall.ImpactPoint);
+		if ((At - From).length() >= Nearest) { continue; }
+		Nearest = (At - From).length();
+		Result = {true, At, RiotUnits::DirectionToCore(Wall.ImpactNormal), true, FirstDeployable + i, false};
+	}
+	if (!bThrough && GetWorld()->LineTraceSingleByChannel(Wall, RiotUnits::ToUnreal(From), RiotUnits::ToUnreal(To), ECC_Visibility, Params))
 	{
 		Result.hit = true;
 		Result.position = RiotUnits::ToCore(Wall.ImpactPoint);
@@ -272,6 +285,25 @@ URiotWeaponComponent::FShotHit URiotWeaponComponent::Resolve(const riot::Vec3& F
 		}
 	}
 	return Result;
+}
+
+void URiotWeaponComponent::SparkWalls(const FVector& From, const FVector& To) const
+{
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(RiotSparks), true);
+	const FVector Way = (To - From).GetSafeNormal();
+	FVector At = From;
+	FHitResult Wall;
+	for (int32 Step = 0, Shown = 0; Step < SparkSteps && Shown < SparkMost && ((To - At) | Way) > 0.0 && GetWorld()->LineTraceSingleByChannel(Wall, At, To, ECC_Visibility, Params); ++Step)
+	{
+		// 壁の中から調べ始めたら、抜けるまで進む。
+		if (!Wall.bStartPenetrating)
+		{
+			At = Wall.ImpactPoint;
+			GetEffects()->Sparks(At, Wall.ImpactNormal, WallColor);
+			++Shown;
+		}
+		At += Way * SparkStride;
+	}
 }
 
 void URiotWeaponComponent::Shoot(const riot::WeaponSettings& Gun, int32 GunIndex, const riot::Vec3& Eye, const riot::Vec3& Aim, double ViewTime)
@@ -314,17 +346,25 @@ void URiotWeaponComponent::Shoot(const riot::WeaponSettings& Gun, int32 GunIndex
 
 	const double Time = riot::rewind_time(ViewTime, GetWorld()->GetTimeSeconds(), Data().net.max_rewind);
 	const double Spread = riot::ballistics::spread_at(Gun, AimAmount);
-	// 突き抜ける弾: 当たった人を除いて、同じ弾道をもう一度調べる。壁と置いた物では止まる。
+	// 突き抜ける弾: 壁は調べず、当たった人と置いた物を除いて、同じ弾道をもう一度調べる。
 	TArray<int32> Pierced;
-	const auto Find = [&](const riot::Vec3& From, const riot::Vec3& To, bool bBounced) { return Resolve(From, To, bBounced && Gun.hits_self_after_bounce, Time, Pierced); };
+	const auto Find = [&](const riot::Vec3& From, const riot::Vec3& To, bool bBounced) { return Resolve(From, To, bBounced && Gun.hits_self_after_bounce, Time, Pierced, Gun.trigger.pierces); };
 	const TArray<TObjectPtr<URiotBodyComponent>>& Bodies = GetWorld()->GetSubsystem<URiotWorld>()->Bodies;
 	bool bHit = false, bDowned = false, bWeak = false;
 	FVector At = FVector::ZeroVector;
+	// 突き抜けた防壁が壊れると番号がずれるので、元の並びを写しておく。
+	const TArray<TObjectPtr<ARiotDeployable>> Things = GetWorld()->GetSubsystem<URiotWorld>()->Deployables;
 	for (int32 Pellet = 0; Pellet < Gun.pellets; ++Pellet)
 	{
 		const riot::Vec3 Direction = riot::ballistics::spread_direction(Aim, Spread, riot::ballistics::seed_for(Shot, Pellet));
 		Pierced.Reset();
 		std::vector<riot::ballistics::Segment> Path = riot::ballistics::trace(Find, Eye, Direction, Gun.max_range, Gun.bounces);
+		// 先に全部の当たりを決めてから、ダメージを入れる。
+		while (Gun.trigger.pierces && Path.back().hit.body)
+		{
+			Pierced.Add(Path.back().hit.target);
+			for (const riot::ballistics::Segment& Next : riot::ballistics::trace(Find, Eye, Direction, Gun.max_range, Gun.bounces)) { Path.push_back(Next); }
+		}
 		for (size_t i = 0; i < Path.size(); ++i)
 		{
 			const riot::ballistics::Segment Segment = Path[i];
@@ -332,17 +372,13 @@ void URiotWeaponComponent::Shoot(const riot::WeaponSettings& Gun, int32 GunIndex
 			{
 				continue;
 			}
-			if (Gun.trigger.pierces && Segment.hit.target < FirstDeployable)
-			{
-				Pierced.Add(Segment.hit.target);
-				for (const riot::ballistics::Segment& Next : riot::ballistics::trace(Find, Eye, Direction, Gun.max_range, Gun.bounces)) { Path.push_back(Next); }
-			}
 			// 跳ね返って戻った弾は、頭に当たっても胴の威力にする。目の高さから撃つので、正面の壁で必ず自分の頭に返る。
 			const bool bOwn = Segment.hit.target < FirstDeployable && Bodies[Segment.hit.target]->GetOwner() == GetOwner();
 			const int32 Damage = riot::ballistics::shot_damage(Gun, Segment.distance, Segment.hit.weak && !bOwn);
 			if (Segment.hit.target >= FirstDeployable)
 			{
-				ARiotDeployable* Thing = DeployableAt(Segment.hit.target);
+				// 突き抜ける弾の番号は、ダメージを入れる前の並びのもの。
+				ARiotDeployable* Thing = Gun.trigger.pierces ? Things[Segment.hit.target - FirstDeployable].Get() : DeployableAt(Segment.hit.target);
 				const ARiotDeployable::EHurt Hurt = Thing ? Thing->Hurt(Damage, GetOwner()) : ARiotDeployable::EHurt::Ignored;
 				if (Hurt != ARiotDeployable::EHurt::Ignored)
 				{
@@ -513,10 +549,8 @@ void URiotWeaponComponent::ShowShot(const riot::WeaponSettings& Gun, int32 Shot,
 	}
 	const double Spread = riot::ballistics::spread_at(Gun, AimAmount);
 	const double Now = GetWorld()->GetTimeSeconds();
-	// 突き抜ける弾の光の筋は、人を通り越して壁まで伸ばす。
-	TArray<int32> Through;
-	for (int32 i = 0; Gun.trigger.pierces && i < GetWorld()->GetSubsystem<URiotWorld>()->Bodies.Num(); ++i) { Through.Add(i); }
-	const auto Find = [&](const riot::Vec3& From, const riot::Vec3& To, bool) { return Resolve(From, To, false, Now, Through); };
+	// 突き抜ける弾の光の筋は、何にも止まらず、届く距離の端まで伸ばす。
+	const auto Find = [&](const riot::Vec3& From, const riot::Vec3& To, bool) { return Gun.trigger.pierces ? FShotHit() : Resolve(From, To, false, Now); };
 	const FLinearColor BeamColor(FColor::FromHex(UTF8_TO_TCHAR(Gun.beam_color.c_str())));
 	bool bWall = false, bBody = false;
 	for (int32 Pellet = 0; Pellet < Gun.pellets; ++Pellet)
@@ -537,7 +571,14 @@ void URiotWeaponComponent::ShowShot(const riot::WeaponSettings& Gun, int32 Shot,
 					const riot::Vec3 Up = Direction.cross(Right);
 					Start = Start + Direction * MuzzleAhead + (Right * MuzzleSide * (URiotUser::Get().GetSettings().left_handed ? -1.0 : 1.0) - Up * MuzzleDrop) * (1.0 - AimAmount);
 				}
+				if (Gun.trigger.pierces) { SparkWalls(RiotUnits::ToUnreal(Eye), To); }
 				Effects->Beam(RiotUnits::ToUnreal(Start), To, BeamColor, Gun.beam_width, Gun.beam_time);
+			}
+			// 突き抜けた防壁と砲台も、手元で光らせる。
+			for (ARiotDeployable* Thing : GetWorld()->GetSubsystem<URiotWorld>()->Deployables)
+			{
+				FHitResult Passed;
+				if (bLocal && Gun.trigger.pierces && Thing->ActorLineTraceSingle(Passed, RiotUnits::ToUnreal(Segment.from), To, ECC_Visibility, FCollisionQueryParams(SCENE_QUERY_STAT(RiotPassed), true))) { Thing->ShowHit(); }
 			}
 			if (Segment.hit.body)
 			{

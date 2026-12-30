@@ -107,8 +107,10 @@ private:
 	bool IsLocal() const;
 	URiotEffects* GetEffects() const;
 
-	// From から To までで、最初に当たる壁か体。部屋では、体を ViewTime へ巻き戻す。
-	FShotHit Resolve(const riot::Vec3& From, const riot::Vec3& To, bool bIncludeSelf, double ViewTime, TConstArrayView<int32> Skip = {}) const;
+	// From から To までで、最初に当たる壁か体。部屋では、体を ViewTime へ巻き戻す。bThrough なら壁を調べず、人と技で置いた物だけ。
+	FShotHit Resolve(const riot::Vec3& From, const riot::Vec3& To, bool bIncludeSelf, double ViewTime, TConstArrayView<int32> Skip = {}, bool bThrough = false) const;
+	// 突き抜ける弾が通る壁の、入り口ごとに火花を出す。
+	void SparkWalls(const FVector& From, const FVector& To) const;
 	void Shoot(const riot::WeaponSettings& Gun, int32 GunIndex, const riot::Vec3& Eye, const riot::Vec3& Aim, double ViewTime);
 	// その時刻に撃った人が見ていた体。当ててはいけなければ空。
 	TOptional<riot::Pose> SeenPose(const URiotBodyComponent& Body, double ViewTime) const;

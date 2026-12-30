@@ -2,7 +2,7 @@
 	"android": {
 		"name_key": "CHAR_ANDROID",
 		"role_key": "CHAR_ANDROID_ROLE",
-		"max_health": 205,
+		"max_health": 200,
 		"speed_multiplier": 0.96,
 		"regen_rate_multiplier": 1.0,
 		"regen_delay_multiplier": 1.0,
@@ -21,7 +21,7 @@
 	"bruiser": {
 		"name_key": "CHAR_BRUISER",
 		"role_key": "CHAR_BRUISER_ROLE",
-		"max_health": 290,
+		"max_health": 240,
 		"speed_multiplier": 0.9,
 		"regen_rate_multiplier": 1.0,
 		"regen_delay_multiplier": 1.0,
@@ -40,7 +40,7 @@
 	"glitch": {
 		"name_key": "CHAR_GLITCH",
 		"role_key": "CHAR_GLITCH_ROLE",
-		"max_health": 135,
+		"max_health": 170,
 		"speed_multiplier": 1.0,
 		"regen_rate_multiplier": 1.0,
 		"regen_delay_multiplier": 1.0,
@@ -59,7 +59,7 @@
 	"medic": {
 		"name_key": "CHAR_MEDIC",
 		"role_key": "CHAR_MEDIC_ROLE",
-		"max_health": 180,
+		"max_health": 190,
 		"speed_multiplier": 1.0,
 		"regen_rate_multiplier": 1.6,
 		"regen_delay_multiplier": 0.6,
@@ -97,7 +97,7 @@
 	"viper": {
 		"name_key": "CHAR_VIPER",
 		"role_key": "CHAR_VIPER_ROLE",
-		"max_health": 160,
+		"max_health": 180,
 		"speed_multiplier": 1.08,
 		"regen_rate_multiplier": 1.0,
 		"regen_delay_multiplier": 1.0,

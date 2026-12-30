@@ -228,8 +228,48 @@ bool FRiotPierceTest::RunTest(const FString& Parameters)
 	Room.Wait(0.5);
 	TestEqual(TEXT("途中で離すと撃たない"), Room.Lost(Room.B()), 0);
 	Pull(Gun.trigger.charge_time + 0.1);
-	TestTrue(FString::Printf(TEXT("手前の人に当たる (%d)"), Room.Lost(Room.B())), Room.Lost(Room.B()) >= Gun.damage);
-	TestTrue(FString::Printf(TEXT("奥の人にも当たる (%d)"), Room.Lost(Behind)), Room.Lost(Behind) >= Gun.damage);
+	TestTrue(FString::Printf(TEXT("手前の人に当たる (%d)"), Room.Lost(Room.B())), !Room.B().GetBody()->IsAlive());
+	TestTrue(FString::Printf(TEXT("奥の人にも当たる (%d)"), Room.Lost(Behind)), !Behind.GetBody()->IsAlive());
+
+	// 防壁を貫き、後ろの人に当たる。防壁も減る。
+	Room.Stand(5.0);
+	Behind.SetActorLocation(FVector(0.0, 0.0, 6000.0), false, nullptr, ETeleportType::TeleportPhysics);
+	const auto& Who = Data().versus.characters;
+	Room.B().SetCharacter(static_cast<int32>(std::find(Who.begin(), Who.end(), "android") - Who.begin()));
+	ARiotDeployable* Shield = ARiotDeployable::Place(Room.B(), riot::AbilitySlot::Skill, FMath::DegreesToRadians((-Room.Forward).Rotation().Yaw));
+	Room.Tick();
+	const int32 Full = Shield->GetHealth();
+	const auto Shot = [&](const char* Name) {
+		Room.Input.fire = false;
+		// 腰だめの散りで外れないように、のぞき込む。
+		Room.Input.aim = true;
+		Room.Hold(Name);
+		Pull(Gun.trigger.charge_time + 0.1);
+		Room.Input.fire = false;
+		Room.Send();
+	};
+	Shot("railgun");
+	TestEqual(TEXT("防壁が1回だけ減る"), Full - Shield->GetHealth(), Gun.damage);
+	TestTrue(TEXT("防壁の後ろの人に当たる"), !Room.B().GetBody()->IsAlive());
+	Shield->Destroy();
+
+	// 壁の向こうの人に当たる。ほかの銃は壁で止まる。
+	const auto Hide = [&] {
+		Room.Stand(-1.0);
+		FHitResult Wall;
+		const FVector Eye = Room.A().GetPawnViewLocation();
+		if (!Room.World->LineTraceSingleByChannel(Wall, Eye, Eye + Room.Forward * 10000.0, ECC_Visibility)) { return false; }
+		Room.B().GetRiotMovement()->DisableMovement();
+		Room.B().SetActorLocation(Room.A().GetActorLocation() + Room.Forward * (Wall.Distance + 300.0), false, nullptr, ETeleportType::TeleportPhysics);
+		Room.Wait(0.1);
+		return Room.World->LineTraceTestByChannel(Eye, Room.B().GetPawnViewLocation(), ECC_Visibility);
+	};
+	if (!TestTrue(TEXT("間に壁がある"), Hide())) { return false; }
+	Shot("marksman");
+	TestEqual(TEXT("ほかの銃は壁で止まる"), Room.Lost(Room.B()), 0);
+	TestTrue(TEXT("間に壁がある"), Hide());
+	Shot("railgun");
+	TestTrue(FString::Printf(TEXT("壁の向こうの人に当たる (A %s, B %s)"), *Room.A().GetActorLocation().ToString(), *Room.B().GetActorLocation().ToString()), !Room.B().GetBody()->IsAlive());
 	return true;
 }
 

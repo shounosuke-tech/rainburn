@@ -217,6 +217,26 @@ TEST(Combat_Recoil)
 	CHECK(hip.offset < 0.01);
 }
 
+TEST(Combat_FirePower)
+{
+	// 撃ち続けた時の、胴の1秒あたりのダメージを近くそろえる。1発の重さで戦う銃 (体力 200 の頭を1発で倒すか、爆風で当てる物) は、別に釣り合いを取る。
+	const GameData& data = live_data();
+	double lowest = 1e9, highest = 0.0;
+	for (const auto& [name, item] : data.weapons)
+	{
+		const bool heavy = item.magazine_size > 1 && item.weak_point_multiplier < 2.0 && item.damage * item.weak_point_multiplier >= data.versus.player_health;
+		if (heavy || !item.projectile.empty()) { continue; }
+		const int burst = std::max(item.trigger.burst_count, 1);
+		const double cycle = 1.0 / item.shots_per_second + (burst > 1 ? (burst - 1) / item.trigger.burst_rate : 0.0);
+		const double power = item.damage * item.pellets * burst / cycle;
+		CHECK_MSG(power >= 155.0 && power <= 255.0, name + " " + std::to_string(power));
+		if (name != data.versus.weapons.front() && name != "handgun_solo") { lowest = std::min(lowest, power); }
+		highest = std::max(highest, power);
+	}
+	// 最初から持つ銃を除けば、いちばん強い銃でも 1.35 倍まで。
+	CHECK_MSG(highest / lowest <= 1.35, std::to_string(lowest) + " " + std::to_string(highest));
+}
+
 TEST(Combat_Damage)
 {
 	const WeaponSettings& smg = gun("smg");
@@ -224,6 +244,13 @@ TEST(Combat_Damage)
 	CHECK(ballistics::shot_damage(smg, 1.0, true) == std::lround(smg.damage * smg.weak_point_multiplier));
 	// バウンサー: 頭はどのキャラクターも1発、胴は1発では倒れない。
 	for (const auto& [name, who] : live_data().characters) { CHECK_MSG(ballistics::shot_damage(gun("ricochet"), 1.0, true) >= who.max_health && ballistics::shot_damage(gun("ricochet"), 1.0, false) < who.max_health, name); }
+	// レールガン: 胴でもどのキャラクターも1発。ダメージを減らす技の間は、頭でも1発は耐える。
+	for (const auto& [name, who] : live_data().characters)
+	{
+		CHECK_MSG(ballistics::shot_damage(gun("railgun"), 1.0, false) >= who.max_health, name);
+		const double taken = live_data().abilities.at(who.ult).damage_taken_multiplier;
+		CHECK_MSG(taken >= 1.0 || ballistics::shot_damage(gun("railgun"), 1.0, true) * taken < who.max_health, name);
+	}
 	CHECK(ballistics::shot_damage(smg, 99.0, false) == std::lround(smg.damage * smg.falloff_min_multiplier));
 }
 
