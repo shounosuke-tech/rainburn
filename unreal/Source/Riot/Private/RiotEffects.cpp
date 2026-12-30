@@ -14,6 +14,7 @@
 #include "RiotMapActor.h"
 #include "EngineUtils.h"
 #include "Sound/SoundAttenuation.h"
+#include "UObject/ConstructorHelpers.h"
 #include "Sound/SoundBase.h"
 
 namespace
@@ -22,8 +23,28 @@ constexpr int32 MaxParts = 400;
 constexpr int32 MaxLights = 6;
 constexpr double ShineTime = 0.35;
 // 破裂の大きさがこれより小さくても、どこで起きたか分かるだけは散らす (m)
-constexpr double SmallestBurst = 1.2;
+constexpr double SmallestBurst = 0.6;
+// これより太い光の筋 (m) は、2重の丸い光で描く。芯の太さの割合と、外側と芯の明るさ
+constexpr double ThickBeam = 0.2;
+constexpr double CoreShare = 0.4;
+constexpr float HaloPower = 2.5f;
+constexpr float CorePower = 6.0f;
+// 太い筋が決めた太さになるまでの長さ (cm)。撃った人の画面をふさがない
+constexpr double RayTaper = 250.0;
+// 太い筋は、残り時間のこの割合まで太さを保ってから、細くなって消える
+constexpr double RayFade = 0.45;
+// 太い筋の両端の光。太さ 1 m あたりの明るさと、届く距離 (cm)
+constexpr double RayLight = 160.0;
+constexpr double RayLightReach = 900.0;
 } // namespace
+
+URiotEffects::URiotEffects()
+{
+	// エンジンの形は、ここで読むと書き出しにも入る。
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Round(TEXT("/Engine/BasicShapes/Cylinder")), Sharp(TEXT("/Engine/BasicShapes/Cone"));
+	Tube = Round.Object;
+	Cone = Sharp.Object;
+}
 
 void URiotEffects::OnWorldBeginPlay(UWorld& InWorld)
 {
@@ -34,6 +55,7 @@ void URiotEffects::OnWorldBeginPlay(UWorld& InWorld)
 	}
 	Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube"));
 	Glow = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Greybox/M_Glow"));
+	Soft = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Greybox/M_Beam"));
 	Holder = InWorld.SpawnActor<AActor>();
 	Attenuation = NewObject<USoundAttenuation>(this);
 	Attenuation->Attenuation.AttenuationShapeExtents = FVector(400.0);
@@ -146,7 +168,7 @@ std::string URiotEffects::Footstep(const riot::StepSound& Step, const FVector& F
 	return Name;
 }
 
-URiotEffects::FBit& URiotEffects::Emit(const FTransform& Place, const FLinearColor& Color, double Seconds)
+URiotEffects::FBit& URiotEffects::Emit(const FTransform& Place, const FLinearColor& Color, double Seconds, UStaticMesh* Round)
 {
 	if (Free.IsEmpty() && Parts.Num() >= MaxParts)
 	{
@@ -165,14 +187,20 @@ URiotEffects::FBit& URiotEffects::Emit(const FTransform& Place, const FLinearCol
 		Part->SetMaterial(0, Look);
 		Free.Add(Parts.Add(Part));
 		Looks.Add(Look);
+		SoftLooks.Add(nullptr);
 	}
 	FBit& Bit = Bits.AddDefaulted_GetRef();
 	Bit.Part = Free.Pop();
 	Bit.Scale = Place.GetScale3D();
 	Bit.Left = Bit.Total = Seconds;
+	Bit.bRound = Round != nullptr;
+	if (Round && !SoftLooks[Bit.Part]) { SoftLooks[Bit.Part] = UMaterialInstanceDynamic::Create(Soft, this); }
+	UMaterialInstanceDynamic* Look = Round ? SoftLooks[Bit.Part] : Looks[Bit.Part];
+	Look->SetVectorParameterValue("Color", Color);
+	Parts[Bit.Part]->SetStaticMesh(Round ? Round : Cube.Get());
+	Parts[Bit.Part]->SetMaterial(0, Look);
 	Parts[Bit.Part]->SetWorldTransform(Place);
 	Parts[Bit.Part]->SetVisibility(true);
-	Looks[Bit.Part]->SetVectorParameterValue("Color", Color);
 	return Bit;
 }
 
@@ -257,9 +285,9 @@ void URiotEffects::Tick(float DeltaTime)
 			Bits.RemoveAt(i);
 			continue;
 		}
-		const double Share = Bit.Left / Bit.Total;
+		const double Share = Bit.Left / Bit.Total, Wide = FMath::Min(Share / RayFade, 1.0);
 		Bit.Velocity.Z -= Bit.Gravity * DeltaTime;
-		Part->SetWorldScale3D(Bit.bKeepLength ? FVector(Bit.Scale.X, Bit.Scale.Y * Share, Bit.Scale.Z * Share) : Bit.Scale * Share);
+		Part->SetWorldScale3D(Bit.bRound ? FVector(Bit.Scale.X * Wide, Bit.Scale.Y * Wide, Bit.Scale.Z) : Bit.bKeepLength ? FVector(Bit.Scale.X, Bit.Scale.Y * Share, Bit.Scale.Z * Share) : Bit.Scale * Share);
 		if (!Bit.Velocity.IsZero())
 		{
 			Part->AddWorldOffset(Bit.Velocity * DeltaTime);
@@ -268,8 +296,27 @@ void URiotEffects::Tick(float DeltaTime)
 	}
 }
 
+void URiotEffects::Ray(const FVector& From, const FVector& To, const FLinearColor& Color, double WidthMeters, double Seconds)
+{
+	const FVector Way = (To - From).GetSafeNormal();
+	const double Length = FVector::Dist(From, To), Narrow = FMath::Min(RayTaper, Length * 0.5);
+	const auto Part = [&](UStaticMesh* Shape, const FVector& A, const FVector& B, const FVector& Up) {
+		Emit(FTransform(FRotationMatrix::MakeFromZ(Up).ToQuat(), (A + B) * 0.5, FVector(WidthMeters, WidthMeters, FVector::Dist(A, B) / RiotUnits::CmPerMeter)), Color, Seconds, Shape);
+	};
+	// 円すいはとがった方が Z なので、銃口へ向ける。
+	Part(Cone, From, From + Way * Narrow, -Way);
+	Part(Tube, From + Way * Narrow, To, Way);
+}
+
 void URiotEffects::Beam(const FVector& From, const FVector& To, const FLinearColor& Color, double WidthMeters, double Seconds)
 {
+	if (Holder && Soft && WidthMeters >= ThickBeam && FVector::Dist(From, To) > 1.0)
+	{
+		Ray(From, To, Color * HaloPower, WidthMeters, Seconds);
+		Ray(From, To, FLinearColor::LerpUsingHSV(FLinearColor::White, Color, 0.15f) * CorePower, WidthMeters * CoreShare, Seconds);
+		for (const FVector& End : {From, To - (To - From).GetSafeNormal() * 20.0}) { Shine(End, Color, RayLight * WidthMeters, RayLightReach); }
+		return;
+	}
 	if (Holder)
 	{
 		const FVector Way = To - From;

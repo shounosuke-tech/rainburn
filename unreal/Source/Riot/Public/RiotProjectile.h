@@ -59,6 +59,8 @@ private:
 	FVector FromMuzzle = FVector::ZeroVector;
 	FLinearColor Color = FLinearColor::White;
 	double TrailWait = 0.0;
+	// 決めた大きさになった時の、形の倍率
+	double FullScale = 1.0;
 	// 参加者の画面で、先に破裂を見せた所
 	TOptional<FVector> ShownAt;
 	double WaitLeft = 0.0;

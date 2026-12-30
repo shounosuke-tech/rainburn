@@ -45,6 +45,10 @@ private:
 	double carry = 0.0;
 };
 
+// 出てからの時間での、弾の半径 (m)。大きい弾は小さく出て、すぐに広がる。撃った人の前をふさがず、近くの壁や天井にもかからない。
+RIOTCORE_API double grown_radius(const ProjectileSettings& projectile, double age);
+// 太さのある弾が from から to へ動く間に、体に触れるまでの距離 (m)。始めから触れていれば 0。触れなければ空。
+RIOTCORE_API std::optional<double> touch_body(const Vec3& from, const Vec3& to, double radius, const Pose& pose, const HitShape& shape);
 // 爆風の効く割合 (0〜1)。distance は体の表面までの距離 (m)。
 RIOTCORE_API double blast_share(const ProjectileSettings& projectile, double distance);
 // 届かなければ 0、届けば最低 1。

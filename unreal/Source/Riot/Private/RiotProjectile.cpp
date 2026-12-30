@@ -29,6 +29,12 @@ constexpr double JoinTime = 0.25;
 constexpr double TrailTime = 0.02;
 constexpr double TrailLife = 0.3;
 constexpr double TrailSize = 0.05;
+// 大きい弾の尾と光は、弾の半径に合わせて大きくする (半径に対する割合、半径 1 m あたりの光)
+constexpr double TrailShare = 0.3;
+constexpr double SmallLight = 2.0;
+constexpr double LightPerMeter = 60.0;
+constexpr double LightReach = 300.0;
+constexpr double ReachPerMeter = 1600.0;
 // 投げた物が回る速さ (度/秒)
 constexpr double Tumble = 540.0;
 // 参加者の画面で、部屋の知らせを待つ時間 (秒)。先に見せた所とこれ以上ずれていたら、見せ直す (cm)
@@ -93,7 +99,7 @@ ARiotProjectile* ARiotProjectile::Launch(ARiotCharacter& By, uint8 Kind, int32 I
 	Made->Model = NewObject<UStaticMeshComponent>(Made);
 	UStaticMesh* Mesh = MeshOf(Kind);
 	Made->Model->SetStaticMesh(Mesh ? Mesh : LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere")));
-	if (!Mesh) { Made->Model->SetRelativeScale3D(FVector(Settings->radius * 2.0)); }
+	Made->FullScale = Mesh ? 1.0 : Settings->radius * 2.0;
 	Made->Model->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Made->Model->SetCastShadow(false);
 	Made->Model->SetupAttachment(Made->RootComponent);
@@ -101,8 +107,8 @@ ARiotProjectile* ARiotProjectile::Launch(ARiotCharacter& By, uint8 Kind, int32 I
 	Made->Light = NewObject<UPointLightComponent>(Made);
 	Made->Light->SetupAttachment(Made->RootComponent);
 	Made->Light->SetIntensityUnits(ELightUnits::Candelas);
-	Made->Light->SetIntensity(2.0f);
-	Made->Light->SetAttenuationRadius(300.0f);
+	Made->Light->SetIntensity(static_cast<float>(FMath::Max(SmallLight, Settings->radius * LightPerMeter)));
+	Made->Light->SetAttenuationRadius(static_cast<float>(FMath::Max(LightReach, Settings->radius * ReachPerMeter)));
 	Made->Light->SetLightColor(Made->Color);
 	Made->Light->SetCastShadows(false);
 	Made->Light->RegisterComponent();
@@ -120,10 +126,11 @@ riot::FlightHit ARiotProjectile::Touch(const riot::Vec3& From, const riot::Vec3&
 {
 	const riot::ProjectileSettings& Settings = Flight->get_settings();
 	riot::FlightHit Result;
+	const double Radius = riot::grown_radius(Settings, Flight->age);
 	double Nearest = (To - From).length();
 	FHitResult Wall;
 	const FCollisionQueryParams Params(SCENE_QUERY_STAT(RiotProjectile), false, this);
-	if (GetWorld()->SweepSingleByChannel(Wall, RiotUnits::ToUnreal(From), RiotUnits::ToUnreal(To), FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(static_cast<float>(Settings.radius * RiotUnits::CmPerMeter)), Params))
+	if (GetWorld()->SweepSingleByChannel(Wall, RiotUnits::ToUnreal(From), RiotUnits::ToUnreal(To), FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(static_cast<float>(Radius * RiotUnits::CmPerMeter)), Params))
 	{
 		// 始めから埋まっていたら、外へ押し出す。
 		Result.position = Wall.bStartPenetrating ? From + RiotUnits::ToCore(Wall.Normal * Wall.PenetrationDepth) : RiotUnits::ToCore(Wall.Location);
@@ -141,11 +148,10 @@ riot::FlightHit ARiotProjectile::Touch(const riot::Vec3& From, const riot::Vec3&
 	{
 		if (Body->GetOwner() == Shooter.Get()) { continue; }
 		const riot::Pose Pose = Body->CurrentPose();
-		if (!Pose.alive) { continue; }
-		if (const std::optional<riot::BodyHit> Hit = riot::hit_body(From, Way, Nearest, Pose, Body->Shape))
+		if (const std::optional<double> Hit = riot::touch_body(From, From + Way * Nearest, Radius, Pose, Body->Shape))
 		{
-			Nearest = Hit->distance;
-			Result = {true, From + Way * Hit->distance, -Way};
+			Nearest = *Hit;
+			Result = {true, From + Way * Nearest, -Way};
 		}
 	}
 	return Result;
@@ -194,7 +200,10 @@ void ARiotProjectile::Burst()
 	for (const FVictim& Victim : Victims)
 	{
 		const bool bSelf = Victim.Body->GetOwner() == &By;
-		const URiotBodyComponent::EHurt Hurt = Victim.Body->ApplyDamage(riot::blast_damage(Settings, Victim.Distance, bSelf), By.GetBody());
+		const int32 Damage = riot::blast_damage(Settings, Victim.Distance, bSelf);
+		// 本人に効かない弾。0 で当てると、最低の 1 が減る。
+		if (Damage <= 0) { continue; }
+		const URiotBodyComponent::EHurt Hurt = Victim.Body->ApplyDamage(Damage, By.GetBody());
 		if (Hurt == URiotBodyComponent::EHurt::Ignored) { continue; }
 		const bool bDownedNow = Hurt == URiotBodyComponent::EHurt::Downed;
 		if (const ARiotCharacter* Person = Cast<ARiotCharacter>(Victim.Body->GetOwner()))
@@ -242,6 +251,7 @@ void ARiotProjectile::PlaceModel()
 {
 	const FVector True = RiotUnits::ToUnreal(Flight->position);
 	SetActorLocation(True + FromMuzzle * FMath::Square(FMath::Clamp(1.0 - Flight->age / JoinTime, 0.0, 1.0)));
+	Model->SetRelativeScale3D(FVector(FullScale * riot::grown_radius(Flight->get_settings(), Flight->age) / Flight->get_settings().radius));
 	if (Flight->get_settings().gravity <= 0.0) { Model->SetRelativeRotation(RiotUnits::DirectionToUnreal(Flight->velocity).Rotation()); }
 	else if (!Flight->resting) { Model->SetRelativeRotation(FRotator(-Tumble * Flight->age, Id * 70.0, 0.0)); }
 }
@@ -291,6 +301,6 @@ void ARiotProjectile::Tick(float DeltaSeconds)
 	if (TrailWait <= 0.0 && !Flight->resting)
 	{
 		TrailWait = TrailTime;
-		Effects->Puff(GetActorLocation(), FVector::ZeroVector, TrailSize, Color, TrailLife);
+		Effects->Puff(GetActorLocation(), FVector::ZeroVector, FMath::Max(TrailSize, riot::grown_radius(Flight->get_settings(), Flight->age) * TrailShare), Color, TrailLife);
 	}
 }

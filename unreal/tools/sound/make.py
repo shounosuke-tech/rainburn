@@ -546,6 +546,28 @@ def charge_railgun(b):
     return b.drive(1.5)
 
 
+def shoot_omen(b):
+    """玉を押し出す: 底から持ち上がる重い一押しと、濁った3つの低い声が残る。火薬の破裂はない。"""
+    b.add(b.sweep(0.5, 40, 150, 0.09, 0.12, attack=0.004, shape=1.8), 0, 1.4)
+    b.add(b.sweep(0.6, 190, 38, 0.05, 0.16, attack=0.002, shape=2.2), 0.05, 1.5)
+    t = b.time(1.1)
+    swell = np.minimum(t / 0.05, 1) * np.exp(-t / 0.3)
+    voice = sum(np.sin(2 * np.pi * f * t + 1.6 * np.sin(2 * np.pi * (f / 7) * t)) for f in (73.4, 77.8, 110.0)) + 0.5 * sum(np.sin(2 * np.pi * f * t + 2.2 * np.sin(2 * np.pi * 11 * t)) for f in (293.7, 311.1, 440.0))
+    b.add(voice * swell, 0.03, 0.7)
+    b.add(b.noise(0.5, 350, 2600, 0.12, attack=0.01), 0.01, 2.0)
+    return b.drive(2.8).alley(0.45, 1.5, 2600)
+
+
+def omen_burst(b):
+    """玉がはじける: 吸い込んでから割れ、濁った低い声が落ちていく。"""
+    t = b.time(0.12)
+    b.add(b.band(b.random.standard_normal(len(t)), 600, 5000) * (t / 0.12) ** 3, 0, 0.7)
+    b.add(b.noise(0.12, 700, 7000, 0.02), 0.11, 3.0)
+    b.add(b.sweep(0.8, 260, 34, 0.05, 0.2, attack=0.001, shape=2.4), 0.11, 1.7)
+    b.add(b.ring(0.8, [(311, 1), (329, 0.9), (466, 0.5), (659, 0.3)], 0.2), 0.112, 0.4)
+    return b.drive(3.0).alley(0.5, 1.7, 2600)
+
+
 # 足音: かかと、つま先の順に着く。床で変わるのは、低い打音の高さ、鳴り、ざらつき。
 def step(b, thud=110, thud_gain=1.0, low=250, high=2600, grit=1.0, grit_decay=0.016, roll=0.055):
     vary = 0.92 + 0.16 * b.random.random()
@@ -608,7 +630,7 @@ SECONDS = {"shoot_handgun": 0.7, "shoot_smg": 0.45, "shoot_rifle": 0.85, "shoot_
            "reload_start": 0.14, "reload_end": 0.16, "overheat": 0.9, "spin_loop": 0.5,
            "barrier": 0.6, "break": 0.45, "dash": 0.3, "heal": 0.6, "pulse": 0.95, "ram": 0.42, "slash": 0.34, "ult": 0.95,
            "shoot_rocket": 1.3, "rocket_in": 0.4, "blast": 2.2, "smoke_burst": 1.6, "fire_burst": 1.0, "fire_loop": 2.0, "emp_burst": 0.9, "throw": 0.32, "grenade_bounce": 0.2,
-           "shoot_revolver": 1.1, "shoot_burst": 0.6, "shoot_marksman": 1.2, "shoot_autoshotgun": 1.0, "shoot_launcher": 0.6, "shoot_railgun": 1.5, "charge_railgun": 0.7, "land": 0.35, "slide": 0.65,
+           "shoot_revolver": 1.1, "shoot_burst": 0.6, "shoot_marksman": 1.2, "shoot_autoshotgun": 1.0, "shoot_launcher": 0.6, "shoot_railgun": 1.5, "shoot_omen": 1.4, "omen_burst": 1.3, "charge_railgun": 0.7, "land": 0.35, "slide": 0.65,
            **{name: 0.32 for name in STEPS}}
 # くり返して鳴らす音。頭と終わりを絞らず、響きも足さない。
 LOOPS = {"spin_loop", "fire_loop"}
@@ -622,7 +644,7 @@ GOAL = {"shoot_handgun": -13.3, "shoot_smg": -14.5, "shoot_rifle": -11.8, "shoot
         "barrier": -14.1, "break": -7.6, "dash": -9.6, "heal": -12.2, "pulse": -10.4, "ram": -15.2, "slash": -9.1, "ult": -13.3,
         # ここから下は Godot 版にない音。近い役割の音に合わせた仮の値で、遊んで決める
         "shoot_rocket": -11.5, "rocket_in": -15.9, "blast": -12.0, "smoke_burst": -14.0, "fire_burst": -11.0, "fire_loop": -17.0, "emp_burst": -10.5, "throw": -20.0, "grenade_bounce": -14.0,
-        "shoot_revolver": -11.6, "shoot_burst": -13.0, "shoot_marksman": -11.3, "shoot_autoshotgun": -12.1, "shoot_launcher": -13.0, "shoot_railgun": -10.7, "charge_railgun": -17.0, "land": -17.0, "slide": -20.0,
+        "shoot_revolver": -11.6, "shoot_burst": -13.0, "shoot_marksman": -11.3, "shoot_autoshotgun": -12.1, "shoot_launcher": -13.0, "shoot_railgun": -10.7, "shoot_omen": -11.5, "omen_burst": -11.0, "charge_railgun": -17.0, "land": -17.0, "slide": -20.0,
         **{name: -19.0 for name in STEPS}}
 
 

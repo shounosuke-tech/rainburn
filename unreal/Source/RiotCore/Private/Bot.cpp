@@ -36,6 +36,8 @@ constexpr double BlastMargin = 1.0;
 constexpr double ThrowTolerance = 3.0;
 // 飛ぶ弾で狙う、足元からの高さ (m)。外しても床の爆風が届く
 constexpr double FeetAim = 0.3;
+// 爆風の半径がこれより小さい弾 (m) は、足元ではなく体の真ん中を狙う
+constexpr double DirectBlast = 1.0;
 // 溜める銃は、ここまで溜まるまで、狙いが外れていても押し続ける
 constexpr double ChargeBlind = 0.7;
 // 逃げる必要のある高さの差 (m)
@@ -235,8 +237,8 @@ void Bot::fight(const BotSenses& senses, const BotEnemy* seen, double dt, BotOrd
 	Vec3 aim = seen->center;
 	if (flying)
 	{
-		// 弾が着くまでに相手が動く分だけ、先の足元を狙う。
-		aim = seen->feet + Vec3{0.0, 0.0, FeetAim} + flat(seen->velocity) * ((seen->feet - senses.eye).length() / flying->speed);
+		// 弾が着くまでに相手が動く分だけ、先を狙う。爆風のある弾は足元へ。
+		aim = (flying->blast_radius < DirectBlast ? seen->center : seen->feet + Vec3{0.0, 0.0, FeetAim}) + flat(seen->velocity) * ((seen->feet - senses.eye).length() / flying->speed);
 	}
 	Vec3 to = aim - senses.eye;
 	bool lands = true;

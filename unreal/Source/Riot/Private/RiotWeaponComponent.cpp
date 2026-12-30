@@ -337,7 +337,9 @@ void URiotWeaponComponent::Shoot(const riot::WeaponSettings& Gun, int32 GunIndex
 				Pierced.Add(Segment.hit.target);
 				for (const riot::ballistics::Segment& Next : riot::ballistics::trace(Find, Eye, Direction, Gun.max_range, Gun.bounces)) { Path.push_back(Next); }
 			}
-			const int32 Damage = riot::ballistics::shot_damage(Gun, Segment.distance, Segment.hit.weak);
+			// 跳ね返って戻った弾は、頭に当たっても胴の威力にする。目の高さから撃つので、正面の壁で必ず自分の頭に返る。
+			const bool bOwn = Segment.hit.target < FirstDeployable && Bodies[Segment.hit.target]->GetOwner() == GetOwner();
+			const int32 Damage = riot::ballistics::shot_damage(Gun, Segment.distance, Segment.hit.weak && !bOwn);
 			if (Segment.hit.target >= FirstDeployable)
 			{
 				ARiotDeployable* Thing = DeployableAt(Segment.hit.target);

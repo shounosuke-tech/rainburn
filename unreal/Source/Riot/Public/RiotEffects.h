@@ -22,10 +22,12 @@ class RIOT_API URiotEffects : public UTickableWorldSubsystem
 	GENERATED_BODY()
 
 public:
+	URiotEffects();
 	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(URiotEffects, STATGROUP_Tickables); }
 
+	// 光の筋。太い筋 (ThickBeam 以上) は、白い芯と色の付いた外側の2重の丸い光にし、銃口から広げる。
 	void Beam(const FVector& From, const FVector& To, const FLinearColor& Color, double WidthMeters, double Seconds);
 	void Sparks(const FVector& At, const FVector& Normal, const FLinearColor& Color);
 	void Casing(const FVector& At, const FVector& Velocity, bool bShell);
@@ -54,8 +56,9 @@ private:
 		double Gravity = 0.0;
 		double Left = 0.0;
 		double Total = 1.0;
-		// 光の筋は、長さを保って細くなる
+		// 光の筋は、長さを保って細くなる。長さの向きは X で、丸い筋だけ Z
 		bool bKeepLength = false;
+		bool bRound = false;
 	};
 	struct FFlash
 	{
@@ -63,7 +66,9 @@ private:
 		double Power = 0.0;
 	};
 	void Shine(const FVector& At, const FLinearColor& Color, double Power, double RadiusCm);
-	FBit& Emit(const FTransform& Place, const FLinearColor& Color, double Seconds);
+	FBit& Emit(const FTransform& Place, const FLinearColor& Color, double Seconds, UStaticMesh* Round = nullptr);
+	// 太い筋の1本。先の細い部分と、その先のまっすぐな部分
+	void Ray(const FVector& From, const FVector& To, const FLinearColor& Color, double WidthMeters, double Seconds);
 
 	UPROPERTY()
 	TObjectPtr<AActor> Holder;
@@ -77,6 +82,16 @@ private:
 	TArray<FFlash> Flashes;
 	UPROPERTY()
 	TObjectPtr<UStaticMesh> Cube;
+	// 太い筋の形 (円柱、円すい) と、重ねると明るくなる材質
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> Tube;
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> Cone;
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> Soft;
+	// Parts と同じ並び。太い筋に使った物だけ中身がある
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> SoftLooks;
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> Glow;
 	// 飛ぶ弾の形。初めて撃った瞬間に止まらないよう、読んで持っておく

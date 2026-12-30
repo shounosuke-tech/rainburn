@@ -113,7 +113,7 @@ m.stair([(10, 9), (11, 9), (12, 9)], "n")
 m.stair([(8, 16), (7, 16), (6, 16)], "n")
 m.stair([(19, 0), (19, 1), (19, 2)], "O")
 m.stair([(17, 23), (18, 23), (19, 23)], "e")
-m.wanted_guns = [("N", "rocket", (0.3, 0.6)), ("I", "revolver", (0.7, 0.6)), ("T", "shotgun"), ("C", "burst", (0.5, 0.4)), ("S", "cutter"), ("G", "smg"), ("L", "ricochet"), ("K", "autoshotgun"), ("W", "launcher"),
+m.wanted_guns = [("N", "rocket", (0.3, 0.6)), ("I", "omen", (0.25, 0.3)), ("I", "revolver", (0.7, 0.6)), ("T", "shotgun"), ("C", "burst", (0.5, 0.4)), ("S", "cutter"), ("G", "smg"), ("L", "ricochet"), ("K", "autoshotgun"), ("W", "launcher"),
                  ("H", "smg"), ("E", "lmg"), ("A", "railgun"), ("B", "marksman"), ("F", "laser"), ("w", "sniper"), ("O", "rifle"), ("D", "frag"), ("M", "fire"), ("e", "smoke"), ("n", "emp", (0.0, 0.5))]
 MATERIALS = {
     **c.METAL,

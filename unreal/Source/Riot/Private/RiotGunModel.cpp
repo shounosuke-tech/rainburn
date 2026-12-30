@@ -40,6 +40,7 @@ const FGunLook Looks[] = {
 	{TEXT("autoshotgun"), 38, 8, 6, 18, 3.6, FVector(8, 5, 14), 12, 20, TEXT("A8322A")},
 	{TEXT("launcher"), 34, 9, 9, 16, 6, FVector(0, 0, 0), 0, 20, TEXT("5B6348")},
 	{TEXT("railgun"), 60, 8, 6, 14, 5, FVector(7, 4, 10), -14, 14, TEXT("9A6BFF")},
+	{TEXT("omen"), 40, 11, 11, 6, 5, FVector(7, 5, 10), -12, 14, TEXT("FF2440")},
 };
 const FLinearColor Metal(0.035f, 0.04f, 0.055f);
 

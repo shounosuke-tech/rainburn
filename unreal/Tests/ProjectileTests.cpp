@@ -174,6 +174,41 @@ TEST(Blast_Damage)
 	CHECK(stands_in({0, 0, 0}, 2.6, {1, 1, 0}) && !stands_in({0, 0, 0}, 2.6, {3, 0, 0}) && !stands_in({0, 0, 0}, 2.6, {0, 0, 3}));
 }
 
+// オーメン: 見える速さの玉。触れれば誰でも倒れ、本人は傷つかない。
+TEST(Omen_Orb)
+{
+	const GameData& data = live_data();
+	const ProjectileSettings& orb = projectile("omen");
+	const ProjectileSettings& rocket = projectile("rocket");
+	CHECK(orb.speed > data.player.sprint_speed && orb.speed < rocket.speed * 0.5 && orb.gravity == 0.0);
+	for (const auto& [name, who] : data.characters) { CHECK_MSG(blast_damage(orb, orb.radius + 0.01, false) * 0.25 > who.max_health, name); }
+	CHECK(blast_damage(orb, 0.0, true) == 0);
+	CHECK(orb.blast_radius > orb.radius && orb.blast_radius < orb.radius + 0.3); // 触れた人だけで、爆風で巻き込まない
+
+	// 出たばかりは小さく、すぐ決めた大きさになる。小さい弾は初めから変わらない。
+	CHECK(grown_radius(orb, 0.0) < 0.1 && grown_radius(orb, 1.0) == orb.radius && grown_radius(rocket, 0.0) == rocket.radius);
+
+	// 玉の太さの分だけ、体の横を通っても当たる。
+	const HitShape shape;
+	Pose pose;
+	pose.position = {5, 0, 0};
+	const auto pass = [&](double side) { return touch_body({4.0, side, 1.0}, {6.0, side, 1.0}, orb.radius, pose, shape); };
+	const std::optional<double> middle = pass(0.0);
+	CHECK(middle && std::abs(*middle - (1.0 - shape.body_radius - orb.radius)) < 1e-6);
+	CHECK(pass(shape.body_radius + orb.radius - 0.02) && !pass(shape.body_radius + orb.radius + 0.02));
+	// 触れた所では、いつも爆風の中にいる。頭の横でも同じ。
+	for (const double height : {0.3, 1.0, 1.6, 1.8})
+	{
+		const std::optional<double> at = touch_body({3.0, 0.0, height}, {7.0, 0.0, height}, orb.radius, pose, shape);
+		CHECK(at && body_distance({3.0 + *at, 0.0, height}, pose, shape) < orb.blast_radius);
+	}
+	// 横から玉に入った人にも、すぐ当たる。
+	const std::optional<double> inside = touch_body({4.6, 0.1, 1.0}, {4.7, 0.1, 1.0}, orb.radius, pose, shape);
+	CHECK(inside && *inside == 0.0);
+	pose.alive = false;
+	CHECK(!pass(0.0));
+}
+
 TEST(Smoke_Sight)
 {
 	const Vec3 center{5, 0, 1};
@@ -305,6 +340,12 @@ TEST(Bot_Rocket)
 		}
 	}
 	CHECK(fired >= 1);
+	// 爆風のほとんどない玉は、足元ではなく体の真ん中を狙う。
+	Guard orb(grid, 9.0);
+	orb.combat.equip(1, gun_index("omen"), 2);
+	fired = 0;
+	for (double time = 0.0; time < 4.0; time += Step) { fired += orb.step().fired && orb.combat.loadout.hand == 1; }
+	CHECK(fired >= 2 && orb.orders.pitch > std::atan2(0.5 - 1.6, 9.0));
 	// 近ければ撃たず、もう1つの銃に替える。
 	Guard close(grid, blast);
 	close.combat.equip(1, gun_index("rocket"), 3);

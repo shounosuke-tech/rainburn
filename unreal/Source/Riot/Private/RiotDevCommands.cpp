@@ -9,6 +9,7 @@
 #include "HAL/IConsoleManager.h"
 #include "RiotCharacter.h"
 #include "RiotDataSubsystem.h"
+#include "RiotEffects.h"
 #include "RiotProjectile.h"
 #include "RiotUnits.h"
 #include "RiotWeaponComponent.h"
@@ -56,6 +57,13 @@ FAutoConsoleCommandWithWorldAndArgs AfterCommand(TEXT("riot.After"), TEXT("決�
 		// 画面を撮る命令 (Shot) は、画面を持つ人から出さないと効かない。
 		if (APlayerController* Player = World->GetFirstPlayerController()) { Player->ConsoleCommand(Command); }
 	}), FMath::Max(FCString::Atof(*Args[0]), 0.01f), false);
+}));
+
+FAutoConsoleCommandWithWorldAndArgs BeamCommand(TEXT("riot.Beam"), TEXT("銃の光の筋を、決めた2点 (m) の間に出す。例: riot.Beam railgun 0 0 1.5 12 3 1.5"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World) {
+	if (!World || Args.Num() < 7 || IndexOf(Data().versus.weapons, Args[0]) == INDEX_NONE) { return; }
+	const riot::WeaponSettings& Gun = Data().weapons.at(TCHAR_TO_UTF8(*Args[0]));
+	const auto At = [&Args](int32 First) { return RiotUnits::ToUnreal(riot::Vec3{FCString::Atod(*Args[First]), FCString::Atod(*Args[First + 1]), FCString::Atod(*Args[First + 2])}); };
+	World->GetSubsystem<URiotEffects>()->Beam(At(1), At(4), FLinearColor(FColor::FromHex(UTF8_TO_TCHAR(Gun.beam_color.c_str()))), Gun.beam_width, Gun.beam_time);
 }));
 } // namespace
 

@@ -148,6 +148,64 @@ bool FRiotRocketTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// オーメン: ゆっくり飛び、触れると満タンのいちばん硬い相手も倒れる。よければ当たらず、本人は傷つかない。
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRiotOmenTest, "Riot.Projectile.Omen", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FRiotOmenTest::RunTest(const FString& Parameters)
+{
+	FRange Room;
+	const riot::ProjectileSettings& Orb = Shell("omen");
+	const auto& Who = Data().versus.characters;
+	const auto Shoot = [&](double Aside) {
+		Room.Stand(7.0);
+		Room.B().SetCharacter(static_cast<int32>(std::find(Who.begin(), Who.end(), "bruiser") - Who.begin()));
+		Room.B().GetBody()->Revive();
+		Room.B().SetActorLocation(Room.B().GetActorLocation() + FVector::CrossProduct(FVector::UpVector, Room.Forward) * Aside, false, nullptr, ETeleportType::TeleportPhysics);
+		Room.Hold("omen");
+		Room.Input.fire_presses = (Room.Input.fire_presses + 1) & 3;
+		Room.Send();
+		Room.Tick();
+	};
+	if (!TestTrue(TEXT("空いた所がある"), Room.Stand(7.0))) { return false; }
+	Shoot(0.0);
+	TestEqual(TEXT("1発飛ぶ"), Room.Things().Projectiles.Num(), 1);
+	Room.Wait(5.0 / Orb.speed);
+	TestTrue(TEXT("着くまでは生きている"), Room.B().GetBody()->IsAlive() && Room.Things().Projectiles.Num() == 1);
+	Room.Land();
+	TestFalse(TEXT("触れると倒れる"), Room.B().GetBody()->IsAlive());
+	TestEqual(TEXT("本人は傷つかない"), Room.Lost(Room.A()), 0);
+	Shoot(130.0);
+	Room.Land(8.0);
+	TestTrue(TEXT("横によければ当たらない"), Room.B().GetBody()->IsAlive() && Room.Lost(Room.B()) == 0);
+	Room.Stand(-1.0, -88.0);
+	Room.Hold("omen");
+	Room.Press(Room.Input.fire_presses);
+	Room.Land();
+	TestEqual(TEXT("足元に撃っても本人は傷つかない"), Room.Lost(Room.A()), 0);
+	return true;
+}
+
+// 跳ね返って自分の頭に戻った弾は、胴の威力。
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRiotBounceBackTest, "Riot.Weapon.BounceBack", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FRiotBounceBackTest::RunTest(const FString& Parameters)
+{
+	FRange Room;
+	if (!TestTrue(TEXT("空いた所がある"), Room.Stand(-1.0))) { return false; }
+	FHitResult Wall;
+	const FVector Eye = Room.A().GetPawnViewLocation();
+	if (!TestTrue(TEXT("正面に壁がある"), Room.World->LineTraceSingleByChannel(Wall, Eye, Eye + Room.Forward * 10000.0, ECC_Visibility))) { return false; }
+	// 壁の正面、2 m 手前に立ち、まっすぐ撃つ。
+	Room.A().SetActorLocation(Room.A().GetActorLocation() + Room.Forward * (Wall.Distance - 200.0), false, nullptr, ETeleportType::TeleportPhysics);
+	Room.Forward = -Wall.ImpactNormal;
+	Room.Look(0.0);
+	Room.Hold("ricochet");
+	Room.Input.aim = true;
+	Room.Send();
+	Room.Wait(0.5);
+	Room.Press(Room.Input.fire_presses);
+	TestEqual(TEXT("自分に返ると胴の威力"), Room.Lost(Room.A()), Data().weapons.at("ricochet").damage);
+	return true;
+}
+
 // レールガン: 溜め終わるまで出ず、出た弾は並んだ2人を突き抜ける。
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRiotPierceTest, "Riot.Weapon.Pierce", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 bool FRiotPierceTest::RunTest(const FString& Parameters)

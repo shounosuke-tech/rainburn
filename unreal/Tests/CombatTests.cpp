@@ -184,10 +184,10 @@ TEST(Combat_SerializeAndReplay)
 			}
 			shots += a.advance(input_at(i), true, false, Step).fired;
 		}
-		// 弾倉の小さい銃と、溜める銃は、数が少ない。
+		// 弾倉の小さい銃は数が少ない。溜める銃と、2発で込め直す遅い銃は、さらに少ない。
 		const std::string& name = live_data().versus.weapons[static_cast<size_t>(index)];
 		const WeaponSettings& gun = live_data().weapons.at(name);
-		CHECK_MSG(shots > (gun.uses_charge() ? 1 : gun.magazine_size > 3 ? 5 : 2), "撃っていない: " + name);
+		CHECK_MSG(shots > (gun.uses_charge() || gun.magazine_size == 2 ? 1 : gun.magazine_size > 3 ? 5 : 2), "撃っていない: " + name);
 	}
 	// 壊れた番号が届いても、撃てる状態に戻る。
 	Combat broken(live_data());
@@ -222,6 +222,8 @@ TEST(Combat_Damage)
 	const WeaponSettings& smg = gun("smg");
 	CHECK(ballistics::shot_damage(smg, 1.0, false) == smg.damage);
 	CHECK(ballistics::shot_damage(smg, 1.0, true) == std::lround(smg.damage * smg.weak_point_multiplier));
+	// バウンサー: 頭はどのキャラクターも1発、胴は1発では倒れない。
+	for (const auto& [name, who] : live_data().characters) { CHECK_MSG(ballistics::shot_damage(gun("ricochet"), 1.0, true) >= who.max_health && ballistics::shot_damage(gun("ricochet"), 1.0, false) < who.max_health, name); }
 	CHECK(ballistics::shot_damage(smg, 99.0, false) == std::lround(smg.damage * smg.falloff_min_multiplier));
 }
 

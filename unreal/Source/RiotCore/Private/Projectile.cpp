@@ -20,6 +20,9 @@ constexpr double SteepestPitch = 1.55;
 // 炎の届く高さ: 足元が、床からこれだけ下、上まで (m)
 constexpr double FireBelow = 0.5;
 constexpr double FireAbove = 1.0;
+// 弾は、大きくてもこの半径 (m) で出て、この時間 (秒) で決めた大きさになる
+constexpr double SmallRadius = 0.06;
+constexpr double GrowTime = 0.25;
 
 Vec3 lifted(const Vec3& aim, double degrees)
 {
@@ -75,6 +78,24 @@ void Flight::step(const FlightResolve& resolve)
 	velocity = (velocity - touched.normal * into) * settings->slide - touched.normal * (into * settings->bounce);
 	bounces += -into >= KnockSpeed;
 	resting = touched.normal.z > FloorUp && velocity.length() < RestSpeed;
+}
+
+double grown_radius(const ProjectileSettings& projectile, double age)
+{
+	return lerp(std::min(projectile.radius, SmallRadius), projectile.radius, std::clamp(age / GrowTime, 0.0, 1.0));
+}
+
+std::optional<double> touch_body(const Vec3& from, const Vec3& to, double radius, const Pose& pose, const HitShape& shape)
+{
+	if (!pose.alive) { return std::nullopt; }
+	const HitShape wide{shape.head_radius + radius, shape.body_radius + radius, shape.height_scale};
+	const Vec3 offset = from - pose.position;
+	const bool in_body = std::hypot(offset.x, offset.y) <= wide.body_radius && offset.z >= 0.0 && offset.z <= body_top(pose.height, wide);
+	const bool in_head = (offset - Vec3{0.0, 0.0, head_height(pose.height, wide)}).length() <= wide.head_radius;
+	if (in_body || in_head) { return 0.0; }
+	const double length = (to - from).length();
+	const std::optional<BodyHit> hit = length > 0.0 ? hit_body(from, (to - from) * (1.0 / length), length, pose, wide) : std::nullopt;
+	return hit ? std::optional<double>(hit->distance) : std::nullopt;
 }
 
 double blast_share(const ProjectileSettings& projectile, double distance)

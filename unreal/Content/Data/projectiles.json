@@ -12,7 +12,8 @@
 	},
 	"guns": {
 		"rocket": "rocket",
-		"launcher": "lobber"
+		"launcher": "lobber",
+		"omen": "omen"
 	},
 	"projectiles": {
 		"rocket": {
@@ -43,6 +44,36 @@
 			"burst_sound": "blast",
 			"cloud_sound": "",
 			"color": "#ff8a2a",
+			"bot_use": 0
+		},
+		"omen": {
+			"name_key": "",
+			"speed": 12.0,
+			"lift": 0.0,
+			"gravity": 0.0,
+			"radius": 0.25,
+			"fuse": 8.0,
+			"burst_on_hit": true,
+			"bounce": 0.0,
+			"slide": 0.0,
+			"damage": 9999,
+			"blast_radius": 0.4,
+			"blast_full": 0.4,
+			"blast_edge": 1.0,
+			"blast_push": 0.0,
+			"self_damage": 0.0,
+			"thing_damage": 300,
+			"silence_time": 0.0,
+			"cloud_time": 0.0,
+			"cloud_radius": 0.0,
+			"cloud_blocks_sight": false,
+			"cloud_damage": 0,
+			"cloud_interval": 0.25,
+			"launch_sound": "",
+			"bounce_sound": "",
+			"burst_sound": "omen_burst",
+			"cloud_sound": "",
+			"color": "#ff2440",
 			"bot_use": 0
 		},
 		"lobber": {
